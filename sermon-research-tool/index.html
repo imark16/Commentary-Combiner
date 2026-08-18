@@ -388,6 +388,11 @@
 
       <div class="field">
         <label for="additional-notes">Additional notes <span class="opt">(optional)</span></label>
+        <div class="btn-row" style="margin-bottom:0.5rem;align-items:center;">
+          <input type="file" id="import-file-input" accept=".md,.markdown,.txt,.docx" style="display:none;" onchange="handleImportFile(this)" />
+          <button type="button" class="btn-secondary btn-sm" id="import-file-btn" onclick="document.getElementById('import-file-input').click()">Import File (.md / .docx)</button>
+          <span id="import-file-status" style="font-size:0.78rem;display:none;"></span>
+        </div>
         <textarea id="additional-notes" placeholder="e.g., Congregation is working through covenant theology. Several members wrestling with assurance of salvation."></textarea>
       </div>
 
@@ -669,19 +674,14 @@ Begin the report with a brief introductory overview paragraph that orients the p
     abortController = new AbortController();
 
     try {
-      const response = await fetch('https://api.anthropic.com/v1/messages', {
+      const response = await fetch('http://localhost:3131/api/research', {
         method: 'POST',
-        headers: {
-          'Content-Type':                            'application/json',
-          'x-api-key':                              apiKey,
-          'anthropic-version':                      '2023-06-01',
-          'anthropic-dangerous-direct-browser-access': 'true',
-        },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          model:      'claude-sonnet-4-6',
-          max_tokens: 16000,
-          system:     systemPrompt,
-          messages:   [{ role: 'user', content: userPrompt }],
+          systemPrompt,
+          userPrompt,
+          maxTokens: 16000,
+          apiKey,
         }),
         signal: abortController.signal,
       });
@@ -689,12 +689,12 @@ Begin the report with a brief introductory overview paragraph that orients the p
       if (!response.ok) {
         const errText = await response.text();
         let msg = `API error ${response.status}`;
-        try { msg = JSON.parse(errText).error?.message || msg; } catch {}
+        try { msg = JSON.parse(errText).error || msg; } catch {}
         throw new Error(msg);
       }
 
       const data2 = await response.json();
-      currentReport = data2.content?.[0]?.text || '';
+      currentReport = data2.text || '';
 
       if (!currentReport.trim()) throw new Error('No content returned. Please try again.');
 
@@ -750,6 +750,37 @@ Begin the report with a brief introductory overview paragraph that orients the p
   function showError(msg) { const el = document.getElementById('form-error'); el.textContent = msg; el.style.display = 'block'; }
   function hideError()    { document.getElementById('form-error').style.display = 'none'; }
 
+  // ── Import a .md/.txt/.docx file from disk into Additional Notes ──────────
+  async function handleImportFile(fileInput) {
+    const file = fileInput.files[0];
+    if (!file) return;
+
+    const btn = document.getElementById('import-file-btn');
+    const statusEl = document.getElementById('import-file-status');
+    btn.textContent = 'Importing…';
+    btn.disabled = true;
+    statusEl.style.display = 'none';
+
+    try {
+      const fd = new FormData();
+      fd.append('file', file);
+      const res = await fetch('http://localhost:3131/api/import-file', { method: 'POST', body: fd });
+      const d = await res.json();
+      if (!res.ok || d.error) throw new Error(d.error || 'Import failed.');
+
+      const notesEl = document.getElementById('additional-notes');
+      notesEl.value = notesEl.value.trim() ? notesEl.value + '\n\n' + d.text : d.text;
+    } catch (err) {
+      statusEl.textContent = err.message || 'Commentary Combiner is not running at localhost:3131. Start it first.';
+      statusEl.style.color = '#b91c1c';
+      statusEl.style.display = 'inline';
+    } finally {
+      btn.textContent = 'Import File (.md / .docx)';
+      btn.disabled = false;
+      fileInput.value = '';
+    }
+  }
+
   // ── Send to Commentary Combiner ───────────────────────────────────────────
   async function sendToCommentaryCombiner() {
     const passage       = document.getElementById('cc-passage').value.trim();
@@ -769,7 +800,7 @@ Begin the report with a brief introductory overview paragraph that orients the p
     btn.disabled = true;
 
     try {
-      const res = await fetch('https://commentary-combiner-git-claude-biblical-comment-4e2f8a-triplett.vercel.app/api/receive-sermon-research', {
+      const res = await fetch('http://localhost:3131/api/receive-sermon-research', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ passage, sessionNumber, content: currentReport }),
@@ -786,7 +817,7 @@ Begin the report with a brief introductory overview paragraph that orients the p
         btn.disabled = false;
       }
     } catch {
-      showCcMessage('Could not reach Commentary Combiner. Check your connection and try again.', 'error');
+      showCcMessage('Commentary Combiner is not running at localhost:3131. Start it first.', 'error');
       btn.textContent = 'Send to Commentary Combiner';
       btn.disabled = false;
     }

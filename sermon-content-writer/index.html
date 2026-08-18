@@ -1,0 +1,1143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sermon Content Writer — Spring Hills Presbyterian</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --teal:        #2F7E86;
+      --teal-dark:   #1F6068;
+      --teal-light:  #EDF6F7;
+      --teal-border: #B5D5D9;
+      --olive:       #5A7835;
+      --gold:        #C49A2A;
+      --gray-50:     #f9fafb;
+      --gray-100:    #f3f4f6;
+      --gray-200:    #e5e7eb;
+      --gray-300:    #d1d5db;
+      --gray-400:    #9ca3af;
+      --gray-500:    #6b7280;
+      --gray-700:    #374151;
+      --gray-800:    #1f2937;
+      --gray-900:    #111827;
+      --white:       #ffffff;
+    }
+
+    body {
+      font-family: Arial, Helvetica, sans-serif;
+      background: var(--gray-50);
+      color: var(--gray-900);
+      min-height: 100vh;
+    }
+
+    header {
+      background: var(--white);
+      border-bottom: 1px solid var(--gray-200);
+    }
+    .header-inner {
+      max-width: 52rem;
+      margin: 0 auto;
+      padding: 0.85rem 1.5rem;
+      display: flex;
+      align-items: center;
+      gap: 0.9rem;
+    }
+    .header-text h1 { font-size: 1.2rem; font-weight: 700; color: var(--gray-900); }
+    .header-text p  { font-size: 0.75rem; font-weight: 600; color: var(--teal); margin-top: 0.1rem; }
+
+    main {
+      max-width: 52rem;
+      margin: 0 auto;
+      padding: 2rem 1.5rem;
+      display: flex;
+      flex-direction: column;
+      gap: 1.5rem;
+    }
+
+    .card {
+      background: var(--white);
+      border: 1px solid var(--gray-200);
+      border-radius: 0.75rem;
+      padding: 1.5rem;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.06);
+    }
+
+    .api-card {
+      background: var(--gray-50);
+      border: 1px solid var(--gray-200);
+      border-radius: 0.75rem;
+      padding: 1.25rem 1.5rem;
+    }
+    .api-card label {
+      display: block;
+      font-size: 0.7rem;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--gray-500);
+      margin-bottom: 0.5rem;
+    }
+    .api-row { display: flex; gap: 0.5rem; align-items: center; }
+    .api-row input {
+      flex: 1;
+      padding: 0.5rem 0.75rem;
+      border: 1px solid var(--gray-300);
+      border-radius: 0.5rem;
+      font-size: 0.85rem;
+      background: var(--white);
+      outline: none;
+    }
+    .api-row input:focus { border-color: var(--teal); box-shadow: 0 0 0 3px rgba(47,126,134,0.15); }
+    .api-note { font-size: 0.75rem; color: var(--gray-400); margin-top: 0.4rem; }
+    .api-saved { color: #16a34a; }
+
+    /* ── Session strip ── */
+    .session-strip {
+      background: var(--teal-light);
+      border: 1px solid var(--teal-border);
+      border-radius: 0.75rem;
+      padding: 1rem 1.5rem;
+    }
+    .session-strip .strip-label {
+      font-size: 0.7rem;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--teal-dark);
+      margin-bottom: 0.65rem;
+    }
+    .session-strip .strip-row {
+      display: flex;
+      gap: 1rem;
+      flex-wrap: wrap;
+    }
+    .session-strip .strip-field {
+      display: flex;
+      flex-direction: column;
+      gap: 0.3rem;
+      flex: 1;
+      min-width: 10rem;
+    }
+    .session-strip .strip-field label {
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: var(--teal-dark);
+    }
+    .session-strip .strip-field input {
+      padding: 0.5rem 0.75rem;
+      border: 1px solid var(--teal-border);
+      border-radius: 0.5rem;
+      font-size: 0.9rem;
+      font-family: inherit;
+      background: var(--white);
+      color: var(--gray-900);
+      outline: none;
+      transition: border-color 0.15s, box-shadow 0.15s;
+    }
+    .session-strip .strip-field input:focus {
+      border-color: var(--teal);
+      box-shadow: 0 0 0 3px rgba(47,126,134,0.15);
+    }
+    .session-strip .strip-field.narrow { max-width: 12rem; }
+
+    .link-btn.send { color: #1d4ed8; }
+    .link-btn.send:hover { color: #1e40af; }
+    #cc-message {
+      font-size: 0.78rem;
+      font-weight: 600;
+      display: none;
+    }
+
+    .manuscript-loader {
+      background: var(--gray-50);
+      border: 1px solid var(--gray-200);
+      border-radius: 0.6rem;
+      padding: 1rem 1.1rem;
+    }
+    .manuscript-part-label {
+      display: flex; align-items: center; gap: 0.5rem;
+      font-size: 0.88rem; color: var(--gray-700);
+      cursor: pointer; user-select: none;
+    }
+    .manuscript-part-label input[type="checkbox"] {
+      accent-color: var(--teal); width: 1rem; height: 1rem; cursor: pointer; flex-shrink: 0;
+    }
+    .manuscript-status-ok    { color: #16a34a; }
+    .manuscript-status-error { color: #b91c1c; }
+
+    .section-label {
+      font-size: 1rem;
+      font-weight: 700;
+      color: var(--gray-900);
+      padding-bottom: 0.75rem;
+      border-bottom: 2px solid var(--teal);
+      margin-bottom: 1.25rem;
+    }
+
+    .field { display: flex; flex-direction: column; gap: 0.35rem; }
+    .field label { font-size: 0.85rem; font-weight: 600; color: var(--gray-700); }
+    .field label .opt { font-weight: 400; color: var(--gray-400); font-size: 0.78rem; }
+    .field input,
+    .field select,
+    .field textarea {
+      padding: 0.55rem 0.75rem;
+      border: 1px solid var(--gray-300);
+      border-radius: 0.5rem;
+      font-size: 0.9rem;
+      font-family: inherit;
+      background: var(--white);
+      color: var(--gray-900);
+      outline: none;
+      transition: border-color 0.15s, box-shadow 0.15s;
+    }
+    .field input:focus,
+    .field select:focus,
+    .field textarea:focus {
+      border-color: var(--teal);
+      box-shadow: 0 0 0 3px rgba(47,126,134,0.15);
+    }
+    .field textarea { resize: vertical; min-height: 80px; }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+    @media (max-width: 560px) { .grid-2 { grid-template-columns: 1fr; } }
+    .fields-stack { display: flex; flex-direction: column; gap: 1rem; }
+
+    .checkbox-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem 1.5rem; }
+    @media (max-width: 460px) { .checkbox-grid { grid-template-columns: 1fr; } }
+    .check-label {
+      display: flex; align-items: center; gap: 0.5rem;
+      font-size: 0.88rem; color: var(--gray-700);
+      cursor: pointer; user-select: none;
+    }
+    .check-label input[type="checkbox"] {
+      accent-color: var(--teal); width: 1rem; height: 1rem; cursor: pointer; flex-shrink: 0;
+    }
+    .checkbox-hint { font-size: 0.75rem; color: var(--gray-400); margin-bottom: 0.75rem; }
+
+    .btn-primary {
+      padding: 0.65rem 1.5rem; background: var(--teal); color: var(--white);
+      border: none; border-radius: 0.5rem; font-size: 0.9rem; font-weight: 600;
+      cursor: pointer; font-family: inherit; transition: background 0.15s;
+    }
+    .btn-primary:hover:not(:disabled) { background: var(--teal-dark); }
+    .btn-primary:disabled { opacity: 0.55; cursor: not-allowed; }
+    .btn-primary.stopping { background: #6b7280; }
+    .btn-primary.stopping:hover { background: #4b5563; }
+    .btn-secondary {
+      padding: 0.65rem 1.5rem; background: var(--white); color: var(--gray-700);
+      border: 1px solid var(--gray-300); border-radius: 0.5rem; font-size: 0.9rem;
+      font-weight: 600; cursor: pointer; font-family: inherit; transition: background 0.15s;
+    }
+    .btn-secondary:hover:not(:disabled) { background: var(--gray-100); }
+    .btn-secondary:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn-sm {
+      padding: 0.35rem 0.75rem; font-size: 0.8rem; font-weight: 600;
+      border-radius: 0.4rem; border: none; cursor: pointer; font-family: inherit;
+    }
+    .btn-row { display: flex; gap: 0.75rem; flex-wrap: wrap; align-items: center; }
+
+    .error-box {
+      background: #fef2f2; border: 1px solid #fecaca; color: #b91c1c;
+      border-radius: 0.5rem; padding: 0.75rem 1rem; font-size: 0.85rem; margin-top: 1rem;
+    }
+
+    .spinner {
+      display: inline-block; width: 1rem; height: 1rem;
+      border: 2px solid var(--teal); border-top-color: transparent;
+      border-radius: 50%; animation: spin 0.7s linear infinite; vertical-align: middle;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .loading-row {
+      display: flex; align-items: center; gap: 0.6rem;
+      padding: 2.5rem 0; justify-content: center; color: var(--gray-500); font-size: 0.9rem;
+    }
+
+    #results-section { display: none; }
+    .results-header {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 0.75rem; margin-bottom: 1.25rem;
+    }
+    .card-title { font-size: 1.1rem; font-weight: 700; color: var(--gray-900); }
+
+    /* Tabs */
+    .tab-row { display: flex; gap: 0.35rem; border-bottom: 1px solid var(--gray-200); margin-bottom: 1.25rem; flex-wrap: wrap; }
+    .tab-btn {
+      padding: 0.55rem 1rem; font-size: 0.85rem; font-weight: 600; color: var(--gray-500);
+      background: none; border: none; border-bottom: 2px solid transparent;
+      cursor: pointer; font-family: inherit; margin-bottom: -1px;
+    }
+    .tab-btn:hover { color: var(--teal-dark); }
+    .tab-btn.active { color: var(--teal-dark); border-bottom-color: var(--teal); }
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+
+    .platform-card {
+      border: 1px solid var(--gray-200); border-radius: 0.6rem; padding: 1.1rem 1.25rem; margin-bottom: 1rem;
+      background: var(--gray-50);
+    }
+    .platform-card:last-child { margin-bottom: 0; }
+    .platform-head {
+      display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.6rem;
+    }
+    .platform-name { font-size: 0.85rem; font-weight: 700; color: var(--teal-dark); text-transform: uppercase; letter-spacing: 0.04em; }
+    .platform-body { font-size: 0.92rem; line-height: 1.6; color: var(--gray-800); white-space: pre-wrap; }
+    .platform-count { font-size: 0.72rem; color: var(--gray-400); margin-top: 0.5rem; }
+
+    .prose { font-size: 0.9rem; line-height: 1.7; color: var(--gray-800); }
+    .prose h1 { font-size: 1.4rem; font-weight: 700; color: var(--teal); margin: 1.5rem 0 0.5rem; }
+    .prose h2 { font-size: 1.15rem; font-weight: 700; color: var(--olive); margin: 1.5rem 0 0.4rem; border-bottom: 1px solid var(--gray-200); padding-bottom: 0.3rem; }
+    .prose h3 { font-size: 1rem; font-weight: 700; color: var(--teal-dark); margin: 1.2rem 0 0.3rem; }
+    .prose h4 { font-size: 0.9rem; font-weight: 700; color: var(--gold); margin: 1rem 0 0.25rem; }
+    .prose p  { margin: 0.65rem 0; }
+    .prose ul, .prose ol { margin: 0.5rem 0 0.5rem 1.5rem; }
+    .prose li { margin: 0.3rem 0; }
+    .prose blockquote {
+      border-left: 3px solid var(--teal); margin: 1rem 0;
+      padding: 0.6rem 1rem; background: var(--teal-light);
+      color: var(--gray-700); font-style: italic;
+      font-family: Georgia, 'Times New Roman', serif;
+      border-radius: 0 0.4rem 0.4rem 0;
+    }
+    .prose strong { color: var(--gray-900); }
+    .prose em { color: var(--gray-700); }
+    .prose hr { border: none; border-top: 1px solid var(--gray-200); margin: 1.5rem 0; }
+
+    .link-btn {
+      background: none; border: none; cursor: pointer; font-family: inherit;
+      font-size: 0.78rem; font-weight: 600; color: var(--teal);
+      text-decoration: underline; padding: 0;
+    }
+    .link-btn:hover { color: var(--teal-dark); }
+    .link-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .link-btn.muted { color: var(--gray-500); }
+    .link-btn.muted:hover { color: var(--gray-700); }
+
+    .word-count { font-size: 0.75rem; color: var(--gray-400); text-align: right; margin-top: 0.25rem; }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="header-inner">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="48" height="48" aria-label="Spring Hills Presbyterian Church" style="flex-shrink:0;">
+      <defs><clipPath id="cl"><circle cx="50" cy="50" r="46"/></clipPath></defs>
+      <circle cx="50" cy="50" r="46" fill="white"/>
+      <rect x="4" y="4" width="92" height="60" fill="#cde8ec" clip-path="url(#cl)"/>
+      <path d="M52,64 Q68,40 97,50 L97,97 L52,97 Z" fill="#7a9e50" clip-path="url(#cl)"/>
+      <path d="M3,68 Q22,44 48,60 L48,97 L3,97 Z" fill="#6B8B42" clip-path="url(#cl)"/>
+      <rect x="3" y="76" width="94" height="21" fill="#8aac5a" clip-path="url(#cl)"/>
+      <path d="M36,97 Q40,82 46,72 Q48,66 50,65 Q52,66 54,72 Q60,82 64,97 Z" fill="#5B9DA5" clip-path="url(#cl)"/>
+      <rect x="45.5" y="14" width="9" height="42" fill="#C49A2A" rx="1.5"/>
+      <rect x="33" y="24" width="34" height="9" fill="#C49A2A" rx="1.5"/>
+      <circle cx="50" cy="50" r="46" fill="none" stroke="#3d3d3d" stroke-width="2.5"/>
+    </svg>
+    <div class="header-text">
+      <h1>Sermon Content Writer</h1>
+      <p>#TruthMattersMost</p>
+    </div>
+  </div>
+</header>
+
+<main>
+
+  <!-- API Key -->
+  <div class="api-card">
+    <label>Anthropic API Key</label>
+    <div class="api-row">
+      <input type="password" id="api-key-input" placeholder="sk-ant-…" autocomplete="off" />
+      <button class="btn-primary btn-sm" onclick="saveApiKey()" style="background:var(--gray-700);">Save</button>
+    </div>
+    <p class="api-note" id="api-key-note">Key stored only in this browser.</p>
+  </div>
+
+  <!-- Passage + Session Number (Commentary Combiner integration) -->
+  <div class="session-strip">
+    <div class="strip-label">Commentary Combiner Session</div>
+    <div class="strip-row">
+      <div class="strip-field">
+        <label for="cc-passage">Passage</label>
+        <input type="text" id="cc-passage" placeholder="e.g. 1 Peter 1:13-16" />
+      </div>
+      <div class="strip-field narrow">
+        <label for="cc-session">Session Number</label>
+        <input type="text" id="cc-session" placeholder="e.g. 07" />
+      </div>
+    </div>
+  </div>
+
+  <!-- Sermon Details -->
+  <div class="card">
+    <div class="section-label">Sermon Details</div>
+    <div class="fields-stack">
+
+      <div class="field" style="max-width:50%;">
+        <label for="sermon-date">Date</label>
+        <input type="date" id="sermon-date" />
+      </div>
+
+      <div class="field">
+        <label for="sermon-title">Sermon title</label>
+        <input type="text" id="sermon-title" placeholder="e.g., The Parable of the Sower" />
+      </div>
+
+      <div class="field">
+        <label for="bible-passage">Bible passage</label>
+        <input type="text" id="bible-passage" placeholder="e.g., Matthew 13:1-23" />
+      </div>
+
+      <div class="field" style="max-width:50%;">
+        <label for="series-name">Series name <span class="opt">(optional)</span></label>
+        <input type="text" id="series-name" placeholder="e.g., The Kingdom of Heaven is Like…" />
+      </div>
+
+      <div class="field">
+        <label for="additional-notes">Any special notes <span class="opt">(optional — e.g., Communion was included, it was a baptism Sunday, guest speaker context)</span></label>
+        <textarea id="additional-notes" placeholder="e.g., This was a Communion Sunday. The sermon was part of a new series launch."></textarea>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- What to Generate -->
+  <div class="card">
+    <div class="section-label">What to Generate</div>
+    <p class="checkbox-hint">Choose what you need — you can generate both together</p>
+    <div class="checkbox-grid">
+      <label class="check-label"><input type="checkbox" id="gen-blog" checked /> Blog post</label>
+      <label class="check-label"><input type="checkbox" id="gen-social" checked /> Social media posts (Facebook, Instagram, X)</label>
+    </div>
+  </div>
+
+  <!-- Source Content -->
+  <div class="card">
+    <div class="section-label">Source Content</div>
+
+    <div class="manuscript-loader">
+      <div class="btn-row" style="align-items:center;">
+        <button class="btn-secondary btn-sm" onclick="findManuscriptParts()" id="find-manuscript-btn">Find Teaching Manuscript</button>
+        <span style="font-size:0.78rem;color:var(--gray-400);">Looks up the session's Teaching Manuscript on OneDrive using the Passage + Session Number above</span>
+      </div>
+      <div id="manuscript-status" style="font-size:0.8rem;margin-top:0.6rem;display:none;"></div>
+      <div id="manuscript-parts" style="display:none;margin-top:0.85rem;">
+        <div class="checkbox-hint" style="margin-bottom:0.5rem;">Choose which part(s) to load — combine all, or pick specific ones</div>
+        <div id="manuscript-part-list" class="checkbox-grid" style="margin-bottom:0.85rem;"></div>
+        <div class="btn-row">
+          <button class="btn-secondary btn-sm" onclick="loadManuscriptSelection()" id="load-manuscript-btn">Load Selected into Transcript Box</button>
+        </div>
+      </div>
+    </div>
+
+    <p class="checkbox-hint" style="margin:1.25rem 0 0.5rem;">Or paste a transcript from the YouTube live stream directly — don't worry about formatting, raw text is fine. Or import a file below.</p>
+    <div class="btn-row" style="margin-bottom:0.5rem;align-items:center;">
+      <input type="file" id="import-file-input" accept=".md,.markdown,.txt,.docx" style="display:none;" onchange="handleImportFile(this)" />
+      <button type="button" class="btn-secondary btn-sm" id="import-file-btn" onclick="document.getElementById('import-file-input').click()">Import File (.md / .docx)</button>
+      <span id="import-file-status" style="font-size:0.78rem;display:none;"></span>
+    </div>
+    <textarea id="sermon-transcript" style="min-height:220px; width:100%; padding:0.75rem; border:1px solid var(--gray-300); border-radius:0.5rem; font-size:0.9rem; font-family:inherit; resize:vertical;" placeholder="Paste the sermon transcript here, or load the Teaching Manuscript above…"></textarea>
+
+    <div id="form-error" class="error-box" style="display:none;"></div>
+
+    <div class="btn-row" style="margin-top:1.5rem;">
+      <button class="btn-primary" id="generate-btn" onclick="handleGenerate()">Generate Content</button>
+      <button class="btn-secondary" onclick="handleClear()">Clear</button>
+      <span style="font-size:0.78rem;color:var(--gray-400);">Uses Sonnet 4.6 · Typically ~$0.50–3.00 AUD</span>
+    </div>
+  </div>
+
+  <!-- Results -->
+  <div class="card" id="results-section">
+    <div class="results-header">
+      <h2 class="card-title">Generated Content</h2>
+      <div class="btn-row" id="cc-send-row" style="display:none;">
+        <button class="link-btn send" id="cc-send-btn" onclick="sendToCommentaryCombiner()">Send to Commentary Combiner</button>
+        <span id="cc-message"></span>
+      </div>
+    </div>
+
+    <div id="loading-row" class="loading-row" style="display:none;">
+      <span class="spinner"></span>
+      <span>Generating content…</span>
+    </div>
+
+    <div id="results-body" style="display:none;">
+      <div class="tab-row" id="tab-row"></div>
+
+      <div class="tab-panel active" id="panel-blog">
+        <div class="btn-row" style="margin-bottom:0.75rem;">
+          <button class="link-btn" onclick="copyBlog()">Copy to clipboard</button>
+          <button class="link-btn muted" onclick="downloadBlogHtml()">Download HTML</button>
+          <button class="link-btn muted" onclick="downloadBlogMarkdown()">Download .md</button>
+          <button class="link-btn muted" id="blog-word-btn" onclick="downloadBlogWord()">Save as Word</button>
+        </div>
+        <div class="word-count" id="blog-word-count"></div>
+        <div class="prose" id="blog-output"></div>
+      </div>
+
+      <div class="tab-panel" id="panel-social">
+        <div class="btn-row" style="margin-bottom:0.75rem;">
+          <button class="link-btn muted" id="social-word-btn" onclick="downloadSocialWord()">Save as Word</button>
+        </div>
+        <div id="social-output"></div>
+      </div>
+    </div>
+  </div>
+
+</main>
+
+<script>
+  // ── Markdown renderer ─────────────────────────────────────────────────────
+  function renderMarkdown(md) {
+    let html = md
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/^#### (.+)$/gm, '<h4>$1</h4>')
+      .replace(/^### (.+)$/gm,  '<h3>$1</h3>')
+      .replace(/^## (.+)$/gm,   '<h2>$1</h2>')
+      .replace(/^# (.+)$/gm,    '<h1>$1</h1>')
+      .replace(/^---+$/gm, '<hr/>')
+      .replace(/\*\*\*(.+?)\*\*\*/g, '<strong><em>$1</em></strong>')
+      .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+      .replace(/\*(.+?)\*/g, '<em>$1</em>')
+      .replace(/^&gt; (.+)$/gm, '<blockquote>$1</blockquote>')
+      .replace(/^\s*[-*] (.+)$/gm, '<li>$1</li>')
+      .replace(/^\s*\d+\. (.+)$/gm, '<li>$1</li>');
+
+    html = html.replace(/(<li>[\s\S]*?<\/li>)(\n<li>[\s\S]*?<\/li>)*/g, m => '<ul>' + m + '</ul>');
+    html = html.split('\n').map(line => {
+      const t = line.trim();
+      if (!t) return '';
+      if (t.startsWith('<h') || t.startsWith('<ul') || t.startsWith('<li')
+          || t.startsWith('<ol') || t.startsWith('<blockquote') || t.startsWith('<hr')) return t;
+      return '<p>' + t + '</p>';
+    }).join('\n');
+    return html;
+  }
+
+  // ── API Key ───────────────────────────────────────────────────────────────
+  (function initApiKey() {
+    const stored = localStorage.getItem('sermon_content_writer_api_key');
+    if (stored) {
+      document.getElementById('api-key-input').value = stored;
+      document.getElementById('api-key-note').innerHTML = 'Key saved in this browser. <span class="api-saved">✓</span>';
+    }
+  })();
+
+  function saveApiKey() {
+    const key = document.getElementById('api-key-input').value.trim();
+    if (!key) return;
+    localStorage.setItem('sermon_content_writer_api_key', key);
+    document.getElementById('api-key-note').innerHTML = 'Key saved in this browser. <span class="api-saved">✓</span>';
+  }
+
+  // ── Sync Passage fields (cc-passage ↔ bible-passage) ─────────────────────
+  document.addEventListener('DOMContentLoaded', function () {
+    const ccPassage    = document.getElementById('cc-passage');
+    const biblePassage = document.getElementById('bible-passage');
+    ccPassage.addEventListener('input', () => { biblePassage.value = ccPassage.value; });
+    biblePassage.addEventListener('input', () => { ccPassage.value = biblePassage.value; });
+
+    // Prefill from the passage/session most recently set by Commentary Combiner
+    // or the Sermon Research Tool, so the three tools share context automatically.
+    fetch('http://localhost:3131/api/receive-sermon-research')
+      .then(r => r.json())
+      .then(d => {
+        if (d.passage && !ccPassage.value) { ccPassage.value = d.passage; biblePassage.value = d.passage; }
+        if (d.sessionNumber) document.getElementById('cc-session').value = d.sessionNumber;
+      })
+      .catch(() => { /* Commentary Combiner not running — ignore */ });
+  });
+
+  // ── Filename helpers ──────────────────────────────────────────────────────
+  function toSlug(s) {
+    return (s || 'sermon').trim().toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '') || 'sermon';
+  }
+
+  // ── Build prompt ──────────────────────────────────────────────────────────
+  function buildPrompt(data) {
+    const systemPrompt = `You are a skilled content writer for a Presbyterian church, helping the preaching team repurpose sermon transcripts into first-draft written content. You write in a warm, clear, pastorally grounded voice, faithful to Reformed theology, accessible to a general church audience, never academic or dry. All Scripture references default to the ESV.
+
+Style rules, apply throughout everything you write:
+- Never use emoji or any other pictographic characters.
+- Never use em dashes (—) or en dashes used as punctuation (–). Use a comma, semicolon, colon, or period instead, whichever is grammatically correct.
+
+You always follow the requested output format EXACTLY, using the section markers given, so your output can be parsed programmatically. Do not add any commentary outside the requested sections.`;
+
+    const sections = [];
+    if (data.wantBlog) {
+      sections.push(`===BLOG START===
+Write a complete blog post (600-1000 words) in Markdown summarizing the sermon. Include:
+- An engaging title (as an H1 "#")
+- A warm introductory paragraph
+- The main teaching points from the sermon, organized under H2 headings, with key quotes from the sermon pulled out as blockquotes where powerful
+- Relevant Bible references woven throughout
+- A closing section titled "For Reflection" with 3-4 personal reflection questions
+- A closing section titled "Small Group Discussion Guide" with 4-6 discussion questions suited to a small group setting
+===BLOG END===`);
+    }
+    if (data.wantSocial) {
+      sections.push(`===SOCIAL START===
+Write three short social media posts drawn from the sermon's core message, one per platform, each on its own line prefixed exactly as shown:
+
+FACEBOOK: [a warm, conversational post, 2-4 short paragraphs, ending with an inviting question or call to action, roughly 80-150 words]
+INSTAGRAM: [a punchy, visual-first caption, roughly 50-100 words, ending with 5-8 relevant hashtags on their own line]
+X: [a concise, quotable post under 280 characters, built around one striking line or Scripture reference from the sermon]
+===SOCIAL END===`);
+    }
+
+    const userPrompt = `Please generate content based on this sermon:
+
+**Sermon title:** ${data.title || '(not specified)'}
+**Bible passage:** ${data.passage || '(not specified)'}
+${data.date ? `**Date:** ${data.date}` : ''}
+${data.series ? `**Series:** ${data.series}` : ''}
+${data.notes ? `**Special notes:** ${data.notes}` : ''}
+
+**Sermon transcript:**
+"""
+${data.transcript}
+"""
+
+Produce the following, using the exact section markers shown, with nothing else outside them:
+
+${sections.join('\n\n')}`;
+
+    return { systemPrompt, userPrompt };
+  }
+
+  // Safety net in case the model doesn't fully follow the style rules in the prompt:
+  // strips emoji/pictographic characters and converts em/en dashes to a comma.
+  function sanitizeStyle(s) {
+    if (!s) return s;
+    return s
+      .replace(/\p{Extended_Pictographic}/gu, '')
+      .replace(/[\u{1F1E6}-\u{1F1FF}]/gu, '')
+      .replace(/[\uFE0F\u200D]/g, '')
+      .replace(/\s*[\u2013\u2014]\s*/g, ', ')
+      .replace(/,\s*,/g, ',')
+      .replace(/[ \t]{2,}/g, ' ')
+      .replace(/ +([.,!?;:])/g, '$1')
+      .replace(/ +\n/g, '\n')
+      .trim();
+  }
+
+  function parseResponse(text) {
+    const blog = text.match(/===BLOG START===([\s\S]*?)===BLOG END===/);
+    const social = text.match(/===SOCIAL START===([\s\S]*?)===SOCIAL END===/);
+    const result = { blog: blog ? sanitizeStyle(blog[1].trim()) : '', social: null };
+    if (social) {
+      const raw = social[1].trim();
+      const fb = raw.match(/FACEBOOK:\s*([\s\S]*?)(?=\nINSTAGRAM:|$)/);
+      const ig = raw.match(/INSTAGRAM:\s*([\s\S]*?)(?=\nX:|$)/);
+      const x  = raw.match(/X:\s*([\s\S]*)$/);
+      result.social = {
+        facebook:  sanitizeStyle(fb ? fb[1].trim()  : ''),
+        instagram: sanitizeStyle(ig ? ig[1].trim()  : ''),
+        x:         sanitizeStyle(x  ? x[1].trim()   : ''),
+      };
+    }
+    return result;
+  }
+
+  // ── State ─────────────────────────────────────────────────────────────────
+  let abortController = null;
+  let currentBlog = '';
+  let currentSocial = null;
+  let currentTitle = '';
+
+  // ── Generate ──────────────────────────────────────────────────────────────
+  async function handleGenerate() {
+    const apiKey = localStorage.getItem('sermon_content_writer_api_key') || document.getElementById('api-key-input').value.trim();
+    if (!apiKey) { showError('Please enter and save your Anthropic API key first.'); return; }
+
+    const transcript = document.getElementById('sermon-transcript').value.trim();
+    if (!transcript) { showError('Please paste the sermon transcript.'); return; }
+
+    const wantBlog = document.getElementById('gen-blog').checked;
+    const wantSocial = document.getElementById('gen-social').checked;
+    if (!wantBlog && !wantSocial) { showError('Select at least one thing to generate.'); return; }
+
+    const title = document.getElementById('sermon-title').value.trim();
+    const passage = document.getElementById('bible-passage').value.trim();
+
+    const data = {
+      title, passage,
+      date:  document.getElementById('sermon-date').value,
+      series: document.getElementById('series-name').value.trim(),
+      notes:  document.getElementById('additional-notes').value.trim(),
+      transcript, wantBlog, wantSocial,
+    };
+
+    currentTitle = title || passage || 'sermon';
+    hideError();
+    setGenerating(true);
+
+    const resultsSection = document.getElementById('results-section');
+    resultsSection.style.display = 'block';
+    document.getElementById('loading-row').style.display = 'flex';
+    document.getElementById('results-body').style.display = 'none';
+    currentBlog = '';
+    currentSocial = null;
+    resultsSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
+
+    const { systemPrompt, userPrompt } = buildPrompt(data);
+    abortController = new AbortController();
+
+    try {
+      const response = await fetch('http://localhost:3131/api/research', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          systemPrompt,
+          userPrompt,
+          maxTokens: 8000,
+          apiKey,
+        }),
+        signal: abortController.signal,
+      });
+
+      if (!response.ok) {
+        const errText = await response.text();
+        let msg = `API error ${response.status}`;
+        try { msg = JSON.parse(errText).error || msg; } catch {}
+        throw new Error(msg);
+      }
+
+      const resJson = await response.json();
+      const text = resJson.text || '';
+      if (!text.trim()) throw new Error('No content returned. Please try again.');
+
+      const parsed = parseResponse(text);
+      currentBlog = parsed.blog;
+      currentSocial = parsed.social;
+
+      document.getElementById('loading-row').style.display = 'none';
+      renderResults(wantBlog, wantSocial);
+
+    } catch (err) {
+      document.getElementById('loading-row').style.display = 'none';
+      if (err.name !== 'AbortError') {
+        showError('Error: ' + (err.message || 'Something went wrong.'));
+        if (!currentBlog && !currentSocial) document.getElementById('results-section').style.display = 'none';
+      }
+    } finally {
+      setGenerating(false);
+      abortController = null;
+    }
+  }
+
+  function renderResults(wantBlog, wantSocial) {
+    const tabRow = document.getElementById('tab-row');
+    tabRow.innerHTML = '';
+    const tabs = [];
+    if (wantBlog && currentBlog) tabs.push(['blog', 'Blog Post']);
+    if (wantSocial && currentSocial) tabs.push(['social', 'Social Posts']);
+
+    tabs.forEach(([key, label], i) => {
+      const btn = document.createElement('button');
+      btn.className = 'tab-btn' + (i === 0 ? ' active' : '');
+      btn.textContent = label;
+      btn.onclick = () => switchTab(key);
+      btn.dataset.tab = key;
+      tabRow.appendChild(btn);
+    });
+
+    document.getElementById('panel-blog').classList.remove('active');
+    document.getElementById('panel-social').classList.remove('active');
+    if (tabs.length) document.getElementById('panel-' + tabs[0][0]).classList.add('active');
+
+    if (wantBlog && currentBlog) {
+      document.getElementById('blog-output').innerHTML = renderMarkdown(currentBlog);
+      const words = currentBlog.trim().split(/\s+/).filter(Boolean).length;
+      document.getElementById('blog-word-count').textContent = words.toLocaleString() + ' words';
+    }
+
+    if (wantSocial && currentSocial) {
+      const container = document.getElementById('social-output');
+      container.innerHTML = '';
+      const platforms = [
+        ['Facebook', currentSocial.facebook],
+        ['Instagram', currentSocial.instagram],
+        ['X', currentSocial.x],
+      ];
+      platforms.forEach(([name, text]) => {
+        const card = document.createElement('div');
+        card.className = 'platform-card';
+        const charCount = text.length;
+        card.innerHTML = `
+          <div class="platform-head">
+            <span class="platform-name">${name}</span>
+            <button class="link-btn muted" onclick="copyText(this)">Copy</button>
+          </div>
+          <div class="platform-body">${text.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}</div>
+          <div class="platform-count">${charCount.toLocaleString()} characters</div>
+        `;
+        card.dataset.rawText = text;
+        container.appendChild(card);
+      });
+    }
+
+    document.getElementById('results-body').style.display = 'block';
+    document.getElementById('cc-send-row').style.display = 'flex';
+    hideCcMessage();
+  }
+
+  // ── Send to Commentary Combiner ───────────────────────────────────────────
+  async function sendToCommentaryCombiner() {
+    const passage       = document.getElementById('cc-passage').value.trim();
+    const sessionNumber = document.getElementById('cc-session').value.trim();
+
+    if (!passage || !sessionNumber) {
+      showCcMessage('Fill in the Passage and Session Number fields first.', 'error');
+      return;
+    }
+    if (!currentBlog && !currentSocial) {
+      showCcMessage('No content to send yet.', 'error');
+      return;
+    }
+
+    const btn = document.getElementById('cc-send-btn');
+    btn.textContent = 'Sending…';
+    btn.disabled = true;
+
+    const social = currentSocial
+      ? `FACEBOOK:\n${currentSocial.facebook}\n\nINSTAGRAM:\n${currentSocial.instagram}\n\nX:\n${currentSocial.x}\n`
+      : '';
+
+    try {
+      const res = await fetch('http://localhost:3131/api/receive-sermon-content', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ passage, sessionNumber, blog: currentBlog, social }),
+      });
+
+      if (res.ok) {
+        showCcMessage('✓ Sent to Commentary Combiner', 'success');
+        btn.textContent = '✓ Sent!';
+        setTimeout(() => { btn.textContent = 'Send to Commentary Combiner'; btn.disabled = false; }, 3000);
+      } else {
+        const d = await res.json().catch(() => ({}));
+        showCcMessage(d.error || 'Commentary Combiner returned an error.', 'error');
+        btn.textContent = 'Send to Commentary Combiner';
+        btn.disabled = false;
+      }
+    } catch {
+      showCcMessage('Commentary Combiner is not running at localhost:3131. Start it first.', 'error');
+      btn.textContent = 'Send to Commentary Combiner';
+      btn.disabled = false;
+    }
+  }
+
+  function showCcMessage(msg, type) {
+    const el = document.getElementById('cc-message');
+    el.textContent = msg;
+    el.style.color = type === 'success' ? '#16a34a' : '#b91c1c';
+    el.style.display = 'inline';
+  }
+
+  function hideCcMessage() {
+    const el = document.getElementById('cc-message');
+    el.style.display = 'none';
+    el.textContent = '';
+  }
+
+  // ── Teaching Manuscript loader ────────────────────────────────────────────
+  let manuscriptParts = [];
+
+  function setManuscriptStatus(msg, type) {
+    const el = document.getElementById('manuscript-status');
+    el.textContent = msg;
+    el.className = type === 'error' ? 'manuscript-status-error' : type === 'ok' ? 'manuscript-status-ok' : '';
+    el.style.display = msg ? 'block' : 'none';
+  }
+
+  async function findManuscriptParts() {
+    const passage = document.getElementById('cc-passage').value.trim() || document.getElementById('bible-passage').value.trim();
+    const session = document.getElementById('cc-session').value.trim();
+
+    if (!passage || !session) {
+      setManuscriptStatus('Fill in the Passage and Session Number fields above first.', 'error');
+      document.getElementById('manuscript-parts').style.display = 'none';
+      return;
+    }
+
+    const btn = document.getElementById('find-manuscript-btn');
+    btn.textContent = 'Searching…';
+    btn.disabled = true;
+    setManuscriptStatus('');
+    document.getElementById('manuscript-parts').style.display = 'none';
+
+    try {
+      const url = 'http://localhost:3131/api/manuscript?passage=' + encodeURIComponent(passage) + '&session=' + encodeURIComponent(session);
+      const res = await fetch(url);
+      const d = await res.json();
+
+      if (!res.ok) {
+        setManuscriptStatus(d.error || 'Could not look up the manuscript.', 'error');
+        return;
+      }
+
+      manuscriptParts = d.parts || [];
+      if (manuscriptParts.length === 0) {
+        setManuscriptStatus('No Teaching Manuscript found on OneDrive for that passage and session.', 'error');
+        return;
+      }
+
+      renderManuscriptParts();
+      setManuscriptStatus(`Found ${manuscriptParts.length} part${manuscriptParts.length > 1 ? 's' : ''}.`, 'ok');
+    } catch {
+      setManuscriptStatus('Commentary Combiner is not running at localhost:3131. Start it first.', 'error');
+    } finally {
+      btn.textContent = 'Find Teaching Manuscript';
+      btn.disabled = false;
+    }
+  }
+
+  function renderManuscriptParts() {
+    const list = document.getElementById('manuscript-part-list');
+    list.innerHTML = '';
+
+    const allLabel = document.createElement('label');
+    allLabel.className = 'manuscript-part-label';
+    allLabel.innerHTML = `<input type="checkbox" id="manuscript-part-all" checked /> Combine all parts`;
+    list.appendChild(allLabel);
+
+    manuscriptParts.forEach(p => {
+      const label = document.createElement('label');
+      label.className = 'manuscript-part-label';
+      label.innerHTML = `<input type="checkbox" class="manuscript-part-check" value="${p.part}" checked /> Part ${p.part} (v${p.version})`;
+      list.appendChild(label);
+    });
+
+    document.getElementById('manuscript-part-all').addEventListener('change', e => {
+      document.querySelectorAll('.manuscript-part-check').forEach(cb => cb.checked = e.target.checked);
+    });
+    document.querySelectorAll('.manuscript-part-check').forEach(cb => {
+      cb.addEventListener('change', () => {
+        const all = document.querySelectorAll('.manuscript-part-check');
+        const checked = document.querySelectorAll('.manuscript-part-check:checked');
+        document.getElementById('manuscript-part-all').checked = all.length === checked.length;
+      });
+    });
+
+    document.getElementById('manuscript-parts').style.display = 'block';
+  }
+
+  async function loadManuscriptSelection() {
+    const passage = document.getElementById('cc-passage').value.trim() || document.getElementById('bible-passage').value.trim();
+    const session = document.getElementById('cc-session').value.trim();
+    const allChecked = document.getElementById('manuscript-part-all').checked;
+    const selectedParts = allChecked
+      ? 'all'
+      : Array.from(document.querySelectorAll('.manuscript-part-check:checked')).map(cb => parseInt(cb.value, 10));
+
+    if (!allChecked && selectedParts.length === 0) {
+      setManuscriptStatus('Select at least one part.', 'error');
+      return;
+    }
+
+    const btn = document.getElementById('load-manuscript-btn');
+    btn.textContent = 'Loading…';
+    btn.disabled = true;
+
+    try {
+      const res = await fetch('http://localhost:3131/api/manuscript', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ passage, session, parts: selectedParts }),
+      });
+      const d = await res.json();
+
+      if (!res.ok) {
+        setManuscriptStatus(d.error || 'Could not load the manuscript.', 'error');
+        return;
+      }
+
+      document.getElementById('sermon-transcript').value = d.text;
+      setManuscriptStatus(`Loaded part${d.partsUsed.length > 1 ? 's' : ''} ${d.partsUsed.join(', ')} into the transcript box.`, 'ok');
+    } catch {
+      setManuscriptStatus('Commentary Combiner is not running at localhost:3131. Start it first.', 'error');
+    } finally {
+      btn.textContent = 'Load Selected into Transcript Box';
+      btn.disabled = false;
+    }
+  }
+
+  function switchTab(key) {
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === key));
+    document.getElementById('panel-blog').classList.toggle('active', key === 'blog');
+    document.getElementById('panel-social').classList.toggle('active', key === 'social');
+  }
+
+  function copyText(btn) {
+    const card = btn.closest('.platform-card');
+    const text = card.dataset.rawText;
+    navigator.clipboard.writeText(text).then(() => {
+      btn.textContent = '✓ Copied!';
+      setTimeout(() => btn.textContent = 'Copy', 2000);
+    });
+  }
+
+  function setGenerating(on) {
+    const btn = document.getElementById('generate-btn');
+    if (on) {
+      btn.textContent = 'Stop';
+      btn.classList.add('stopping');
+      btn.onclick = () => { abortController?.abort(); setGenerating(false); };
+    } else {
+      btn.textContent = 'Generate Content';
+      btn.classList.remove('stopping');
+      btn.onclick = handleGenerate;
+    }
+  }
+
+  function handleClear() {
+    ['bible-passage','sermon-title','sermon-date','series-name','additional-notes','sermon-transcript',
+     'cc-passage','cc-session']
+      .forEach(id => document.getElementById(id).value = '');
+    document.getElementById('results-section').style.display = 'none';
+    document.getElementById('cc-send-row').style.display = 'none';
+    document.getElementById('blog-output').innerHTML = '';
+    document.getElementById('social-output').innerHTML = '';
+    currentBlog = '';
+    currentSocial = null;
+    manuscriptParts = [];
+    document.getElementById('manuscript-parts').style.display = 'none';
+    setManuscriptStatus('');
+    hideError();
+    hideCcMessage();
+  }
+
+  function showError(msg) { const el = document.getElementById('form-error'); el.textContent = msg; el.style.display = 'block'; }
+  function hideError()    { document.getElementById('form-error').style.display = 'none'; }
+
+  // ── Import a .md/.txt/.docx file from disk into the transcript box ────────
+  async function handleImportFile(fileInput) {
+    const file = fileInput.files[0];
+    if (!file) return;
+
+    const btn = document.getElementById('import-file-btn');
+    const statusEl = document.getElementById('import-file-status');
+    btn.textContent = 'Importing…';
+    btn.disabled = true;
+    statusEl.style.display = 'none';
+
+    try {
+      const fd = new FormData();
+      fd.append('file', file);
+      const res = await fetch('http://localhost:3131/api/import-file', { method: 'POST', body: fd });
+      const d = await res.json();
+      if (!res.ok || d.error) throw new Error(d.error || 'Import failed.');
+
+      const transcriptEl = document.getElementById('sermon-transcript');
+      transcriptEl.value = transcriptEl.value.trim() ? transcriptEl.value + '\n\n' + d.text : d.text;
+    } catch (err) {
+      statusEl.textContent = err.message || 'Commentary Combiner is not running at localhost:3131. Start it first.';
+      statusEl.style.color = '#b91c1c';
+      statusEl.style.display = 'inline';
+    } finally {
+      btn.textContent = 'Import File (.md / .docx)';
+      btn.disabled = false;
+      fileInput.value = '';
+    }
+  }
+
+  // ── Copy / Download Blog ──────────────────────────────────────────────────
+  function copyBlog() {
+    navigator.clipboard.writeText(currentBlog).then(() => {
+      const btn = event.target;
+      btn.textContent = '✓ Copied!';
+      setTimeout(() => btn.textContent = 'Copy to clipboard', 2000);
+    });
+  }
+
+  function downloadBlogMarkdown() {
+    const filename = toSlug(currentTitle) + '.md';
+    const blob = new Blob([currentBlog], { type: 'text/markdown' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = filename; a.click();
+  }
+
+  function downloadBlogHtml() {
+    const filename = toSlug(currentTitle) + '.html';
+    const bodyHtml = renderMarkdown(currentBlog);
+    const blob = new Blob([bodyHtml], { type: 'text/html' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = filename; a.click();
+  }
+
+  async function downloadBlogWord() {
+    if (!currentBlog) return;
+    const btn = document.getElementById('blog-word-btn');
+    btn.textContent = 'Building…';
+    btn.disabled = true;
+    const filename = toSlug(currentTitle) + '.docx';
+    try {
+      const res = await fetch('http://localhost:3131/api/export-docx', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title: currentTitle, markdown: currentBlog, filename }),
+      });
+      if (!res.ok) {
+        const d = await res.json().catch(() => ({}));
+        throw new Error(d.error || 'Export failed.');
+      }
+      const blob = await res.blob();
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = filename;
+      a.click();
+      btn.textContent = '✓ Downloaded';
+      setTimeout(() => btn.textContent = 'Save as Word', 2500);
+    } catch (err) {
+      btn.textContent = 'Save as Word';
+      showError('Word export failed: ' + (err.message || 'Commentary Combiner is not running at localhost:3131.'));
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  async function downloadSocialWord() {
+    if (!currentSocial) return;
+    const btn = document.getElementById('social-word-btn');
+    btn.textContent = 'Building…';
+    btn.disabled = true;
+    const filename = toSlug(currentTitle) + '-social-posts.docx';
+    const markdown = `# Social Media Posts — ${currentTitle}
+
+## Facebook
+${currentSocial.facebook}
+
+## Instagram
+${currentSocial.instagram}
+
+## X
+${currentSocial.x}
+`;
+    try {
+      const res = await fetch('http://localhost:3131/api/export-docx', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title: currentTitle + ' — Social Posts', markdown, filename }),
+      });
+      if (!res.ok) {
+        const d = await res.json().catch(() => ({}));
+        throw new Error(d.error || 'Export failed.');
+      }
+      const blob = await res.blob();
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = filename;
+      a.click();
+      btn.textContent = '✓ Downloaded';
+      setTimeout(() => btn.textContent = 'Save as Word', 2500);
+    } catch (err) {
+      btn.textContent = 'Save as Word';
+      showError('Word export failed: ' + (err.message || 'Commentary Combiner is not running at localhost:3131.'));
+    } finally {
+      btn.disabled = false;
+    }
+  }
+</script>
+</body>
+</html>

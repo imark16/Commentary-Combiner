@@ -12,6 +12,9 @@ interface NoteInfo { name: string; filePath: string; relativePath: string; match
 interface LibResult extends FileInfo { matchCount: number; snippets: string[]; }
 interface IndexStatus { indexed: number; total: number; building: boolean; ready: boolean; builtAt?: string | null; }
 interface VaultStatus { connected: boolean; vaultPath: string; noteCount: number | null; cacheBuilding: boolean; }
+interface PreceptBook { id: number; name: string; testament: 'OT' | 'NT'; }
+interface PreceptItem { title: string; url: string; category: string; }
+interface PreceptPageInfo { title: string; url: string; }
 
 const DEPTHS: { id: Depth; label: string; description: string; meta: string }[] = [
   { id: 'quick',    label: 'Quick',    description: 'Basic themes and key agreements',  meta: '~1 500 words · Best for 2–5 commentaries' },
@@ -35,11 +38,15 @@ export default function Home() {
   // ── Synthesis ──
   const [text, setText]             = useState('');
   const [depth, setDepth]           = useState<Depth>('standard');
+  const [importing, setImporting]   = useState(false);
+  const [importErr, setImportErr]   = useState('');
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const [synthesis, setSynthesis]   = useState('');
   const [loadingGen, setLoadingGen] = useState(false);
   const [genError, setGenError]     = useState('');
   const [resourcesUsed, setResourcesUsed]   = useState<FileInfo[]>([]);
   const [vaultNotesUsed, setVaultNotesUsed] = useState<FileInfo[]>([]);
+  const [preceptPagesUsed, setPreceptPagesUsed] = useState<PreceptPageInfo[]>([]);
   const abortRef = useRef<AbortController | null>(null);
 
   // ── Save / Word export ──
@@ -53,7 +60,9 @@ export default function Home() {
   const [passage, setPassage]           = useState('');
   const [sessionNumber, setSessionNumber] = useState('');
   const [researchToast, setResearchToast] = useState('');
+  const [contentToast, setContentToast] = useState('');
   const lastSeenAt = useRef('');
+  const lastSeenContentAt = useRef('');
 
   // ── Resources Library ──
   const [libOpen, setLibOpen]           = useState(false);
@@ -84,13 +93,24 @@ export default function Home() {
   const [vaultAskErr, setVaultAskErr]   = useState('');
   const [vaultAskNotes, setVaultAskNotes] = useState<FileInfo[]>([]);
 
-  // ── Mount: load resource list + index status + vault status ──
+  // ── PreceptAustin.org ──
+  const [preceptOpen, setPreceptOpen]         = useState(false);
+  const [preceptBooks, setPreceptBooks]       = useState<PreceptBook[]>([]);
+  const [preceptBookId, setPreceptBookId]     = useState<number | null>(null);
+  const [preceptItems, setPreceptItems]       = useState<PreceptItem[]>([]);
+  const [preceptLoading, setPreceptLoading]   = useState(false);
+  const [preceptErr, setPreceptErr]           = useState('');
+  const [preceptFilter, setPreceptFilter]     = useState('');
+  const [selectedPrecept, setSelectedPrecept] = useState<PreceptPageInfo[]>([]);
+
+  // ── Mount: load resource list + index status + vault status + precept books ──
   useEffect(() => {
     fetch('/api/resources').then(r => r.json()).then(({ folder, files }) => {
       setResourceFolder(folder); setAllFiles(files ?? []);
     }).catch(() => {});
     fetch('/api/search').then(r => r.json()).then(s => setIdxStatus(s)).catch(() => {});
     fetch('/api/vault').then(r => r.json()).then(s => setVaultStatus(s)).catch(() => {});
+    fetch('/api/preceptaustin').then(r => r.json()).then(({ books }) => setPreceptBooks(books ?? [])).catch(() => {});
   }, []);
 
   // Poll for incoming sermon research — check localStorage (hosted) and API (local)
@@ -121,6 +141,23 @@ export default function Home() {
           if (d.sessionNumber) setSessionNumber(d.sessionNumber);
           const msg = [d.passage, d.sessionNumber ? `Session ${d.sessionNumber}` : ''].filter(Boolean).join(' · ');
           setResearchToast(`Research received — ${msg}`);
+        }
+      } catch { /* ignore */ }
+    }, 5000);
+    return () => clearInterval(id);
+  }, []);
+
+  // Poll for incoming blog/social content from the Sermon Content Writer
+  useEffect(() => {
+    const id = setInterval(async () => {
+      try {
+        const d = await fetch('/api/receive-sermon-content').then(r => r.json());
+        if (d.receivedAt && d.receivedAt !== lastSeenContentAt.current) {
+          lastSeenContentAt.current = d.receivedAt;
+          if (d.passage) setPassage(d.passage);
+          if (d.sessionNumber) setSessionNumber(d.sessionNumber);
+          const msg = [d.passage, d.sessionNumber ? `Session ${d.sessionNumber}` : ''].filter(Boolean).join(' · ');
+          setContentToast(`Blog/social content received — ${msg}`);
         }
       } catch { /* ignore */ }
     }, 5000);
@@ -196,10 +233,30 @@ export default function Home() {
   const toggleVaultNote = (fp: string) => setSelectedVaultPaths(p => { const n = new Set(p); n.has(fp) ? n.delete(fp) : n.add(fp); return n; });
   const addVaultResult  = (fp: string) => setSelectedVaultPaths(p => new Set([...p, fp]));
 
+  // ── PreceptAustin handlers ──
+  const handlePreceptBookChange = async (bookId: number) => {
+    setPreceptBookId(bookId); setPreceptItems([]); setPreceptErr(''); setPreceptFilter('');
+    setPreceptLoading(true);
+    try {
+      const res = await fetch(`/api/preceptaustin?book=${bookId}`);
+      const d = await res.json();
+      if (d.error) setPreceptErr(d.error);
+      else setPreceptItems(d.items ?? []);
+    } catch { setPreceptErr('Could not reach preceptaustin.org.'); }
+    finally { setPreceptLoading(false); }
+  };
+
+  const isPreceptSelected = (url: string) => selectedPrecept.some(p => p.url === url);
+  const togglePrecept = (item: PreceptItem) => setSelectedPrecept(p =>
+    p.some(x => x.url === item.url) ? p.filter(x => x.url !== item.url) : [...p, { title: item.title, url: item.url }]
+  );
+  const removePrecept = (url: string) => setSelectedPrecept(p => p.filter(x => x.url !== url));
+  const filteredPreceptItems = preceptItems.filter(i => i.title.toLowerCase().includes(preceptFilter.toLowerCase()));
+
   // ── Synthesis handler ──
   const handleGenerate = useCallback(async () => {
     if (!text.trim()) { setGenError('Please paste some commentary text first.'); return; }
-    setGenError(''); setSynthesis(''); setResourcesUsed([]); setVaultNotesUsed([]);
+    setGenError(''); setSynthesis(''); setResourcesUsed([]); setVaultNotesUsed([]); setPreceptPagesUsed([]);
     setSavedMdPath(''); setSavedFilename(''); setSaveError(''); setWordDone(false);
     setLoadingGen(true);
     abortRef.current = new AbortController();
@@ -207,12 +264,12 @@ export default function Home() {
       const res = await fetch('/api/synthesize', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text, depth, selectedFilePaths: Array.from(selectedPaths), selectedVaultPaths: Array.from(selectedVaultPaths) }),
+        body: JSON.stringify({ text, depth, selectedFilePaths: Array.from(selectedPaths), selectedVaultPaths: Array.from(selectedVaultPaths), selectedPreceptPages: selectedPrecept }),
         signal: abortRef.current.signal,
       });
       if (!res.ok) throw new Error(await res.text() || 'Request failed.');
-      const { result, resourcesUsed: ru, vaultNotesUsed: vu } = await res.json();
-      setSynthesis(result); setResourcesUsed(ru ?? []); setVaultNotesUsed(vu ?? []);
+      const { result, resourcesUsed: ru, vaultNotesUsed: vu, preceptPagesUsed: pu } = await res.json();
+      setSynthesis(result); setResourcesUsed(ru ?? []); setVaultNotesUsed(vu ?? []); setPreceptPagesUsed(pu ?? []);
       // Auto-save markdown to local disk (skipped in hosted/Vercel environment)
       if (typeof window !== 'undefined' && window.location.hostname === 'localhost') {
         const saveRes = await fetch('/api/save', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ result, passage, sessionNumber }) });
@@ -224,7 +281,7 @@ export default function Home() {
       if (err instanceof Error && err.name !== 'AbortError')
         setGenError(err.message || 'Something went wrong.');
     } finally { setLoadingGen(false); }
-  }, [text, depth, selectedPaths, selectedVaultPaths, passage, sessionNumber]);
+  }, [text, depth, selectedPaths, selectedVaultPaths, selectedPrecept, passage, sessionNumber]);
 
   const handleDownloadMarkdown = () => {
     const filename = passage && sessionNumber
@@ -268,7 +325,25 @@ export default function Home() {
     }
   };
 
-  const handleClear = () => { setText(''); setSynthesis(''); setGenError(''); setResourcesUsed([]); setVaultNotesUsed([]); setSavedMdPath(''); setSavedFilename(''); setSaveError(''); setWordDone(false); };
+  const handleClear = () => { setText(''); setSynthesis(''); setGenError(''); setResourcesUsed([]); setVaultNotesUsed([]); setPreceptPagesUsed([]); setSavedMdPath(''); setSavedFilename(''); setSaveError(''); setWordDone(false); };
+
+  // ── Import a .md/.txt/.docx file from disk into the commentary textarea ──
+  const handleImportFile = async (file: File) => {
+    setImportErr(''); setImporting(true);
+    try {
+      const fd = new FormData();
+      fd.append('file', file);
+      const res = await fetch('/api/import-file', { method: 'POST', body: fd });
+      const d = await res.json();
+      if (d.error) { setImportErr(d.error); return; }
+      setText(t => (t.trim() ? `${t}\n\n${d.text}` : d.text));
+    } catch {
+      setImportErr('Could not import that file.');
+    } finally {
+      setImporting(false);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    }
+  };
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -277,6 +352,13 @@ export default function Home() {
           <span className="text-lg leading-none">✓</span>
           <span className="flex-1">{researchToast}</span>
           <button onClick={() => setResearchToast('')} className="text-green-200 hover:text-white text-lg leading-none">×</button>
+        </div>
+      )}
+      {contentToast && (
+        <div className="fixed top-20 left-1/2 -translate-x-1/2 z-50 bg-blue-600 text-white text-sm font-semibold px-5 py-3 rounded-xl shadow-lg flex items-center gap-3 max-w-lg">
+          <span className="text-lg leading-none">✓</span>
+          <span className="flex-1">{contentToast}</span>
+          <button onClick={() => setContentToast('')} className="text-blue-200 hover:text-white text-lg leading-none">×</button>
         </div>
       )}
       <header className="bg-white border-b border-gray-200">
@@ -512,11 +594,91 @@ export default function Home() {
           )}
         </section>
 
+        {/* ══ PreceptAustin.org (amber) ══ */}
+        <section className="bg-amber-50 rounded-xl border border-amber-200 shadow-sm overflow-hidden">
+          <button onClick={() => setPreceptOpen(o => !o)} className="w-full flex items-center justify-between px-5 py-4 text-left hover:bg-amber-100 transition-colors">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="text-base font-bold text-amber-900">PreceptAustin.org</span>
+              <span className="text-xs bg-amber-200 text-amber-800 rounded-full px-2 py-0.5 font-medium">
+                {selectedPrecept.length > 0 ? `${selectedPrecept.length} selected` : 'choose a book'}
+              </span>
+            </div>
+            <span className="text-amber-700">{preceptOpen ? '▲' : '▼'}</span>
+          </button>
+
+          {preceptOpen && (
+            <div className="border-t border-amber-200 p-5 space-y-4">
+              <p className="text-xs text-amber-700">
+                Pick a book of the Bible to browse its commentary, devotionals, and sermon links from preceptaustin.org, then select the specific pages to include in your synthesis.
+              </p>
+
+              <div className="flex gap-2 items-center flex-wrap">
+                <select
+                  value={preceptBookId ?? ''}
+                  onChange={e => e.target.value && handlePreceptBookChange(Number(e.target.value))}
+                  className="text-sm px-3 py-2 border border-amber-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-amber-400 min-w-48"
+                >
+                  <option value="" disabled>Select a book…</option>
+                  <optgroup label="Old Testament">
+                    {preceptBooks.filter(b => b.testament === 'OT').map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
+                  </optgroup>
+                  <optgroup label="New Testament">
+                    {preceptBooks.filter(b => b.testament === 'NT').map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
+                  </optgroup>
+                </select>
+                {preceptLoading && <span className="inline-block w-4 h-4 border-2 border-amber-600 border-t-transparent rounded-full animate-spin" />}
+                {preceptItems.length > 0 && (
+                  <input type="text" value={preceptFilter} onChange={e => setPreceptFilter(e.target.value)} placeholder="Filter by title or verse…"
+                    className="flex-1 min-w-40 text-sm px-3 py-2 border border-amber-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-amber-400" />
+                )}
+              </div>
+
+              {preceptErr && <p className="text-xs text-red-600 bg-red-50 border border-red-200 rounded px-3 py-2">{preceptErr}</p>}
+
+              {selectedPrecept.length > 0 && (
+                <div className="flex flex-wrap gap-2 items-center">
+                  <span className="text-xs text-amber-700">Selected for synthesis:</span>
+                  {selectedPrecept.map(p => (
+                    <button key={p.url} onClick={() => removePrecept(p.url)}
+                      className="text-xs bg-amber-600 text-white border border-amber-700 rounded px-2 py-0.5 hover:bg-amber-700">
+                      {p.title} ×
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              {filteredPreceptItems.length > 0 && (
+                <div className="max-h-96 overflow-y-auto space-y-4">
+                  {Object.entries(
+                    filteredPreceptItems.reduce<Record<string, PreceptItem[]>>((acc, item) => {
+                      (acc[item.category] ??= []).push(item);
+                      return acc;
+                    }, {})
+                  ).map(([category, items]) => (
+                    <div key={category}>
+                      <h4 className="text-xs font-bold text-amber-800 uppercase tracking-wide mb-1.5">{category}</h4>
+                      <div className="flex flex-wrap gap-2">
+                        {items.map(item => (
+                          <label key={item.url} className={`flex items-center gap-1.5 text-xs border rounded px-2 py-1 cursor-pointer transition-colors ${isPreceptSelected(item.url) ? 'bg-amber-600 text-white border-amber-700' : 'bg-white text-amber-800 border-amber-300 hover:bg-amber-100'}`}>
+                            <input type="checkbox" className="sr-only" checked={isPreceptSelected(item.url)} onChange={() => togglePrecept(item)} />
+                            <a href={item.url} target="_blank" rel="noopener noreferrer" onClick={e => e.stopPropagation()} className="underline opacity-70 hover:opacity-100">↗</a>
+                            {item.title}
+                          </label>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+        </section>
+
         {/* ══ Commentary Input ══ */}
         <section className="bg-white rounded-xl border border-gray-200 p-6 shadow-sm">
           <h2 className="text-xl font-bold text-gray-900 mb-1">Commentary Input</h2>
           <p className="text-sm text-gray-500 mb-4">
-            Paste commentary exports below. Select books from Resources Library or notes from your Obsidian Vault above to include them. All Scripture citations will use the ESV.
+            Paste commentary exports below, or import a .md or .docx file. Select books from Resources Library, notes from your Obsidian Vault, or pages from PreceptAustin.org above to include them. All Scripture citations will use the ESV.
           </p>
 
           <div className="flex gap-4 mb-4 flex-wrap">
@@ -532,6 +694,15 @@ export default function Home() {
                 placeholder="e.g. 07"
                 className="w-full text-sm px-3 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#c0392b]/40 focus:border-[#c0392b]" />
             </div>
+          </div>
+          <div className="flex items-center gap-3 mb-2">
+            <input ref={fileInputRef} type="file" accept=".md,.markdown,.txt,.docx" className="hidden"
+              onChange={e => { const f = e.target.files?.[0]; if (f) handleImportFile(f); }} />
+            <button onClick={() => fileInputRef.current?.click()} disabled={importing || loadingGen}
+              className="text-xs px-3 py-1.5 border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-100 disabled:opacity-50 transition-colors font-medium">
+              {importing ? 'Importing…' : 'Import File (.md / .docx)'}
+            </button>
+            {importErr && <span className="text-xs text-red-600">{importErr}</span>}
           </div>
           <textarea value={text} onChange={e => setText(e.target.value)} placeholder="Paste your commentary exports here…" disabled={loadingGen}
             className="w-full h-64 p-4 text-sm text-gray-800 border border-gray-200 rounded-lg resize-y focus:outline-none focus:ring-2 focus:ring-[#c0392b]/40 focus:border-[#c0392b] placeholder-gray-400" />
@@ -589,7 +760,7 @@ export default function Home() {
               )}
             </div>
 
-            {(resourcesUsed.length > 0 || vaultNotesUsed.length > 0) && (
+            {(resourcesUsed.length > 0 || vaultNotesUsed.length > 0 || preceptPagesUsed.length > 0) && (
               <div className="mb-4 space-y-2">
                 {resourcesUsed.length > 0 && (
                   <div className="flex flex-wrap gap-2 items-center">
@@ -601,6 +772,15 @@ export default function Home() {
                   <div className="flex flex-wrap gap-2 items-center">
                     <span className="text-xs text-gray-500">Vault notes used:</span>
                     {vaultNotesUsed.map(n => <OpenLink key={n.filePath} filePath={n.filePath} className="text-xs bg-indigo-50 text-indigo-700 border border-indigo-200 rounded px-2 py-0.5 hover:bg-indigo-100 cursor-pointer">{n.name}</OpenLink>)}
+                  </div>
+                )}
+                {preceptPagesUsed.length > 0 && (
+                  <div className="flex flex-wrap gap-2 items-center">
+                    <span className="text-xs text-gray-500">PreceptAustin pages used:</span>
+                    {preceptPagesUsed.map(p => (
+                      <a key={p.url} href={p.url} target="_blank" rel="noopener noreferrer"
+                        className="text-xs bg-amber-50 text-amber-700 border border-amber-200 rounded px-2 py-0.5 hover:bg-amber-100 cursor-pointer">{p.title}</a>
+                    ))}
                   </div>
                 )}
               </div>

@@ -2,6 +2,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import { NextRequest } from 'next/server';
 import { loadSelectedFiles } from '../resources/route';
 import { loadVaultNotes } from '../vault/route';
+import { loadPreceptPages } from '../preceptaustin/route';
 
 const client = new Anthropic();
 
@@ -46,7 +47,7 @@ Format your response with clear markdown headings (##, ###), use bold for key te
 
 export async function POST(request: NextRequest) {
   try {
-    const { text, depth, selectedFilePaths = [], selectedVaultPaths = [] } = await request.json();
+    const { text, depth, selectedFilePaths = [], selectedVaultPaths = [], selectedPreceptPages = [] } = await request.json();
 
     if (!text?.trim()) {
       return new Response('No commentary text provided.', { status: 400 });
@@ -57,9 +58,10 @@ export async function POST(request: NextRequest) {
       return new Response('Invalid analysis depth.', { status: 400 });
     }
 
-    const [resourceFiles, vaultNotes] = await Promise.all([
+    const [resourceFiles, vaultNotes, preceptPages] = await Promise.all([
       loadSelectedFiles(selectedFilePaths),
       loadVaultNotes(selectedVaultPaths),
+      loadPreceptPages(selectedPreceptPages),
     ]);
 
     const resourceSection = resourceFiles.length
@@ -72,6 +74,11 @@ export async function POST(request: NextRequest) {
         vaultNotes.map((n) => `[Vault note: ${n.name}]\n${n.text}`).join('\n\n')
       : '';
 
+    const preceptSection = preceptPages.length
+      ? '\n\n--- PRECEPTAUSTIN.ORG COMMENTARY ---\n\n' +
+        preceptPages.map((p) => `[PreceptAustin: ${p.title} — ${p.url}]\n${p.text}`).join('\n\n')
+      : '';
+
     const message = await client.messages.create({
       model: 'claude-sonnet-4-6',
       max_tokens: config.maxTokens,
@@ -79,7 +86,7 @@ export async function POST(request: NextRequest) {
       messages: [
         {
           role: 'user',
-          content: `Please synthesise the following biblical commentary excerpts from a Reformed theological perspective.\n\n${config.instruction}\n\n--- PASTED COMMENTARY ---\n\n${text}${resourceSection}${vaultSection}`,
+          content: `Please synthesise the following biblical commentary excerpts from a Reformed theological perspective.\n\n${config.instruction}\n\n--- PASTED COMMENTARY ---\n\n${text}${resourceSection}${vaultSection}${preceptSection}`,
         },
       ],
     });
@@ -94,6 +101,7 @@ export async function POST(request: NextRequest) {
         result,
         resourcesUsed: resourceFiles.map((f) => ({ name: f.name, filePath: f.filePath })),
         vaultNotesUsed: vaultNotes.map((n) => ({ name: n.name, filePath: n.filePath })),
+        preceptPagesUsed: preceptPages.map((p) => ({ title: p.title, url: p.url })),
       }),
       { headers: { 'Content-Type': 'application/json' } }
     );

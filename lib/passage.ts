@@ -63,7 +63,7 @@ export function buildVaultPath(
   sessionNumber: string,
   passageCode: string,
   passageName: string,
-  type: 'Synthesis' | 'Sermon_Research',
+  type: 'Synthesis' | 'Sermon_Research' | 'Blog_Post' | 'Social_Posts',
 ): { folder: string; filename: string; fullPath: string } {
   const folder = `${vaultRoot}/Bible Book Studies/${bookName}/Session-${sessionNumber}_${passageCode}`;
   const base = `${sessionNumber}.${passageName}_${type}_Session_${sessionNumber}`;
