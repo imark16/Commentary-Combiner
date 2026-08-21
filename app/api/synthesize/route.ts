@@ -6,19 +6,29 @@ import { loadPreceptPages } from '../preceptaustin/route';
 
 const client = new Anthropic();
 
+// A "detailed" synthesis can genuinely take several minutes to generate.
+// Vercel's default serverless function timeout is far shorter than that —
+// this raises the ceiling (actual limit still depends on the hosting plan).
+export const maxDuration = 300;
+
+// maxTokens is sized well above the promised word count (~1.4 tokens/word for
+// English prose, plus margin for markdown headings/formatting) — it was
+// previously set close to or below what the promised length actually needs,
+// which cut the synthesis off mid-document before it reached the target
+// length, especially at "standard" and "detailed".
 const DEPTH_CONFIG = {
   quick: {
-    maxTokens: 2048,
+    maxTokens: 4096,
     instruction:
       'Provide a concise synthesis of approximately 1500 words. Focus on the main themes and key agreements between the commentaries. Identify the passage, summarise each source briefly, then give a unified Reformed reading.',
   },
   standard: {
-    maxTokens: 8192,
+    maxTokens: 24000,
     instruction:
       'Provide a full synthesis up to 12,000 words. Include thorough analysis of themes, agreements, meaningful disagreements, theological implications, and a section on preaching/teaching application from a Reformed perspective.',
   },
   detailed: {
-    maxTokens: 16000,
+    maxTokens: 32000,
     instruction:
       'Provide a comprehensive, scholarly synthesis up to 18,000 words. Include direct quotations from the commentaries, detailed exegetical notes, extensive theological analysis covering all Reformed distinctives relevant to the passage, a survey of interpretive history, and thorough preaching application.',
   },
@@ -79,7 +89,13 @@ export async function POST(request: NextRequest) {
         preceptPages.map((p) => `[PreceptAustin: ${p.title} — ${p.url}]\n${p.text}`).join('\n\n')
       : '';
 
-    const message = await client.messages.create({
+    // Streamed rather than a single non-streaming call: at the higher maxTokens
+    // needed for "standard"/"detailed" (see DEPTH_CONFIG comment above), the
+    // Anthropic SDK refuses non-streaming requests it estimates could run past
+    // 10 minutes. Streaming has no such ceiling; .finalMessage() still waits
+    // for and returns the complete assembled response, so nothing else here
+    // (or on the frontend) needs to change.
+    const stream = client.messages.stream({
       model: 'claude-sonnet-4-6',
       max_tokens: config.maxTokens,
       system: SYSTEM_PROMPT,
@@ -90,6 +106,8 @@ export async function POST(request: NextRequest) {
         },
       ],
     });
+
+    const message = await stream.finalMessage();
 
     const result = message.content
       .filter((block) => block.type === 'text')
