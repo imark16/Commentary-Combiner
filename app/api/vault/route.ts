@@ -178,23 +178,45 @@ export async function POST(request: NextRequest) {
       .map((r) => `### ${r.note.name}\n\n${r.note.text.slice(0, 4000)}`)
       .join('\n\n---\n\n');
 
-    const message = await client.messages.create({
-      model: 'claude-sonnet-4-6',
-      max_tokens: 2048,
-      system: `You are a helpful assistant answering questions based on the user's personal Obsidian vault — a collection of their own theological study notes, Bible study reflections, and sermon preparation material. Answer faithfully and specifically based on what the notes contain. Where helpful, quote or paraphrase the notes directly. Always note which note(s) informed each part of your answer.`,
-      messages: [{
-        role: 'user',
-        content: `Based on my personal vault notes below, please answer this question:\n\n${body.question}\n\n---\n\n${context}`,
-      }],
-    });
+    // Same guard as /api/research and /api/synthesize: don't silently accept
+    // a response that stopped because it hit max_tokens. A broad question
+    // over many notes can produce a longer answer than the 2048-token budget
+    // below allows; if that happens, continue the assistant's turn rather
+    // than returning a sentence that just stops.
+    const askMessages: Anthropic.MessageParam[] = [{
+      role: 'user',
+      content: `Based on my personal vault notes below, please answer this question:\n\n${body.question}\n\n---\n\n${context}`,
+    }];
+    let answer = '';
+    let stopReason: string | null = null;
+    let rounds = 0;
+    const MAX_CONTINUATIONS = 4;
 
-    const answer = message.content
-      .filter((b) => b.type === 'text')
-      .map((b) => (b as { type: 'text'; text: string }).text)
-      .join('');
+    do {
+      const message = await client.messages.create({
+        model: 'claude-sonnet-5',
+        max_tokens: 2048,
+        system: `You are a helpful assistant answering questions based on the user's personal Obsidian vault — a collection of their own theological study notes, Bible study reflections, and sermon preparation material. Answer faithfully and specifically based on what the notes contain. Where helpful, quote or paraphrase the notes directly. Always note which note(s) informed each part of your answer.`,
+        messages: askMessages,
+      });
+
+      const chunk = message.content
+        .filter((b) => b.type === 'text')
+        .map((b) => (b as { type: 'text'; text: string }).text)
+        .join('');
+
+      answer += chunk;
+      stopReason = message.stop_reason;
+      rounds += 1;
+
+      if (stopReason === 'max_tokens' && rounds < MAX_CONTINUATIONS) {
+        askMessages.push({ role: 'assistant', content: answer });
+      }
+    } while (stopReason === 'max_tokens' && rounds < MAX_CONTINUATIONS);
 
     return Response.json({
       answer,
+      truncated: stopReason === 'max_tokens',
       notesUsed: relevant.map((r) => ({ name: r.note.name, filePath: r.note.filePath })),
     });
   }

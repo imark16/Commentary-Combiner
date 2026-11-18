@@ -4,6 +4,7 @@ import { exec } from 'child_process';
 import { NextRequest } from 'next/server';
 import { Document, Packer, Paragraph, TextRun, HeadingLevel } from 'docx';
 import { normalizePassage, buildVaultPath } from '../../../lib/passage';
+import { sessionFilename } from '../../../lib/filename';
 
 function getSaveFolder(): string {
   const configured = process.env.SAVE_FOLDER?.replace(/^~/, process.env.HOME || '');
@@ -85,7 +86,7 @@ export async function POST(request: NextRequest) {
         markdown = content;
         const docxBuf = await buildDocx(markdown);
         const filename = passage && sessionNumber
-          ? `Session-${sessionNumber}_${passage.replace(/\s+/g, '-')}_Synthesis.docx`
+          ? sessionFilename(passage, sessionNumber, 'Synthesis', 'docx')
           : 'synthesis.docx';
         return new Response(new Uint8Array(docxBuf), {
           headers: {

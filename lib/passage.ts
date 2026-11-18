@@ -66,7 +66,7 @@ export function buildVaultPath(
   type: 'Synthesis' | 'Sermon_Research' | 'Blog_Post' | 'Social_Posts',
 ): { folder: string; filename: string; fullPath: string } {
   const folder = `${vaultRoot}/Bible Book Studies/${bookName}/Session-${sessionNumber}_${passageCode}`;
-  const base = `${sessionNumber}.${passageName}_${type}_Session_${sessionNumber}`;
+  const base = `${sessionNumber}._${passageName}_${type}_Session_${sessionNumber}`; // NN._ prefix per Session-Number Prefix Rule (2026-10-27)
   const v = nextVersion(folder, base);
   const filename = `${base}_v${v}.md`;
   return { folder, filename, fullPath: `${folder}/${filename}` };

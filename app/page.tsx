@@ -2,6 +2,7 @@
 
 import { useState, useRef, useCallback, useEffect } from 'react';
 import ReactMarkdown from 'react-markdown';
+import { sessionFilename } from '../lib/filename';
 
 type Depth = 'quick' | 'standard' | 'detailed';
 type LibTab = 'browse' | 'search';
@@ -225,7 +226,10 @@ export default function Home() {
       const res = await fetch('/api/vault', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'ask', question: vaultAskQ }) });
       const d = await res.json();
       if (d.error) setVaultAskErr(d.error);
-      else { setVaultAnswer(d.answer); setVaultAskNotes(d.notesUsed ?? []); }
+      else {
+        setVaultAnswer(d.answer); setVaultAskNotes(d.notesUsed ?? []);
+        if (d.truncated) setVaultAskErr('Warning: this answer may be cut off — it hit its length limit even after automatically continuing.');
+      }
     } catch { setVaultAskErr('Request failed.'); }
     finally { setVaultAnswering(false); }
   };
@@ -268,8 +272,11 @@ export default function Home() {
         signal: abortRef.current.signal,
       });
       if (!res.ok) throw new Error(await res.text() || 'Request failed.');
-      const { result, resourcesUsed: ru, vaultNotesUsed: vu, preceptPagesUsed: pu } = await res.json();
+      const { result, truncated, resourcesUsed: ru, vaultNotesUsed: vu, preceptPagesUsed: pu } = await res.json();
       setSynthesis(result); setResourcesUsed(ru ?? []); setVaultNotesUsed(vu ?? []); setPreceptPagesUsed(pu ?? []);
+      if (truncated) {
+        setGenError('Warning: this synthesis may still be incomplete — generation hit its length limit even after automatically continuing. Try a shorter depth setting or fewer sources, then regenerate.');
+      }
       // Auto-save markdown to local disk (skipped in hosted/Vercel environment)
       if (typeof window !== 'undefined' && window.location.hostname === 'localhost') {
         const saveRes = await fetch('/api/save', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ result, passage, sessionNumber }) });
@@ -285,7 +292,7 @@ export default function Home() {
 
   const handleDownloadMarkdown = () => {
     const filename = passage && sessionNumber
-      ? `Session-${sessionNumber}_${passage.replace(/\s+/g, '-')}_Synthesis.md`
+      ? sessionFilename(passage, sessionNumber, 'Synthesis', 'md')
       : `synthesis-${Date.now()}.md`;
     const blob = new Blob([synthesis], { type: 'text/markdown' });
     const url = URL.createObjectURL(blob);
@@ -311,7 +318,7 @@ export default function Home() {
       if (res.ok) {
         const blob = await res.blob();
         const filename = passage && sessionNumber
-          ? `Session-${sessionNumber}_${passage.replace(/\s+/g, '-')}_Synthesis.docx`
+          ? sessionFilename(passage, sessionNumber, 'Synthesis', 'docx')
           : `synthesis.docx`;
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');

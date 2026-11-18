@@ -692,7 +692,7 @@ ${sections.join('\n\n')}`;
         body: JSON.stringify({
           systemPrompt,
           userPrompt,
-          maxTokens: 8000,
+          maxTokens: 32000,
           apiKey,
         }),
         signal: abortController.signal,
@@ -715,6 +715,10 @@ ${sections.join('\n\n')}`;
 
       document.getElementById('loading-row').style.display = 'none';
       renderResults(wantBlog, wantSocial);
+
+      if (resJson.truncated) {
+        showError('Warning: this content may still be cut off. Generation hit its length limit even after automatically continuing. Try generating blog and social separately, then regenerate.');
+      }
 
     } catch (err) {
       document.getElementById('loading-row').style.display = 'none';

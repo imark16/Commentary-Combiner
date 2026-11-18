@@ -34,6 +34,10 @@ const DEPTH_CONFIG = {
   },
 };
 
+// Safety cap on how many times we'll ask the model to keep going before we
+// give up and tell the caller the synthesis is still incomplete.
+const MAX_CONTINUATIONS = 6;
+
 const SYSTEM_PROMPT = `You are a senior Reformed biblical scholar with deep expertise in exegesis, systematic theology, and church history. You write for pastors and serious Bible students preparing sermons and lessons.
 
 When synthesising commentary excerpts you:
@@ -94,29 +98,61 @@ export async function POST(request: NextRequest) {
     // Anthropic SDK refuses non-streaming requests it estimates could run past
     // 10 minutes. Streaming has no such ceiling; .finalMessage() still waits
     // for and returns the complete assembled response, so nothing else here
-    // (or on the frontend) needs to change.
-    const stream = client.messages.stream({
-      model: 'claude-sonnet-4-6',
-      max_tokens: config.maxTokens,
-      system: SYSTEM_PROMPT,
-      messages: [
-        {
-          role: 'user',
-          content: `Please synthesise the following biblical commentary excerpts from a Reformed theological perspective.\n\n${config.instruction}\n\n--- PASTED COMMENTARY ---\n\n${text}${resourceSection}${vaultSection}${preceptSection}`,
-        },
-      ],
-    });
+    // (or on the frontend) needs to change on that front.
+    //
+    // Separately: even at these larger token budgets, an especially long
+    // "detailed" synthesis (direct quotations + full exegetical notes +
+    // interpretive history, all in ESV-quoting markdown) can still hit
+    // max_tokens before it's actually finished. The previous version of this
+    // route took whatever text came back and returned it regardless, which
+    // is how a synthesis could quietly end mid-sentence. Now: if the model
+    // reports stop_reason "max_tokens", resend with the partial output
+    // appended as an assistant turn (Claude continues that turn rather than
+    // starting over) and keep going until it finishes or we hit the safety
+    // cap below.
+    const messages: Anthropic.MessageParam[] = [
+      {
+        role: 'user',
+        content: `Please synthesise the following biblical commentary excerpts from a Reformed theological perspective.\n\n${config.instruction}\n\n--- PASTED COMMENTARY ---\n\n${text}${resourceSection}${vaultSection}${preceptSection}`,
+      },
+    ];
 
-    const message = await stream.finalMessage();
+    let result = '';
+    let stopReason: string | null = null;
+    let rounds = 0;
 
-    const result = message.content
-      .filter((block) => block.type === 'text')
-      .map((block) => (block as { type: 'text'; text: string }).text)
-      .join('');
+    do {
+      const stream = client.messages.stream({
+        model: 'claude-sonnet-5',
+        max_tokens: config.maxTokens,
+        system: SYSTEM_PROMPT,
+        messages,
+      });
+
+      const message = await stream.finalMessage();
+
+      const chunk = message.content
+        .filter((block) => block.type === 'text')
+        .map((block) => (block as { type: 'text'; text: string }).text)
+        .join('');
+
+      result += chunk;
+      stopReason = message.stop_reason;
+      rounds += 1;
+
+      if (stopReason === 'max_tokens' && rounds < MAX_CONTINUATIONS) {
+        messages.push({ role: 'assistant', content: result });
+      }
+    } while (stopReason === 'max_tokens' && rounds < MAX_CONTINUATIONS);
+
+    // True only if every continuation attempt was exhausted and the model
+    // was still mid-sentence.
+    const truncated = stopReason === 'max_tokens';
 
     return new Response(
       JSON.stringify({
         result,
+        truncated,
         resourcesUsed: resourceFiles.map((f) => ({ name: f.name, filePath: f.filePath })),
         vaultNotesUsed: vaultNotes.map((n) => ({ name: n.name, filePath: n.filePath })),
         preceptPagesUsed: preceptPages.map((p) => ({ title: p.title, url: p.url })),

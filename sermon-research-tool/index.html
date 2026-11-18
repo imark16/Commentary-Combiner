@@ -546,7 +546,7 @@
                      || document.getElementById('bible-passage').value.trim()
                      || 'passage';
     const passageName = toPassageName(rawPassage);
-    return `${session}.${passageName}_Sermon_Research_Session_${session}_v1.md`;
+    return `${session}._${passageName}_Sermon_Research_Session_${session}_v1.md`;
   }
 
   // ── Depth selector ────────────────────────────────────────────────────────
@@ -680,7 +680,7 @@ Begin the report with a brief introductory overview paragraph that orients the p
         body: JSON.stringify({
           systemPrompt,
           userPrompt,
-          maxTokens: 16000,
+          maxTokens: 32000,
           apiKey,
         }),
         signal: abortController.signal,
@@ -702,6 +702,10 @@ Begin the report with a brief introductory overview paragraph that orients the p
       document.getElementById('report-output').innerHTML = renderMarkdown(currentReport);
       updateWordCount();
       document.getElementById('results-actions').style.display = 'flex';
+
+      if (data2.truncated) {
+        showError('Warning: this report may still be cut off. Generation hit its length limit even after automatically continuing. Try narrowing the request (fewer "needs" sections, or a shorter passage) and regenerate.');
+      }
 
     } catch (err) {
       document.getElementById('loading-row').style.display = 'none';
@@ -907,7 +911,7 @@ Begin the report with a brief introductory overview paragraph that orients the p
                        || document.getElementById('bible-passage').value.trim()
                        || 'passage';
       const passageName = toPassageName(rawPassage);
-      const filename    = `${session}.${passageName}_Sermon_Research_Session_${session}_v1.doc`;
+      const filename    = `${session}._${passageName}_Sermon_Research_Session_${session}_v1.doc`;
       const blob = new Blob([wordHtml], { type: 'application/msword' });
       const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = filename; a.click();
       btn.textContent = '✓ Downloaded';
