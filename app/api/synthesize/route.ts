@@ -107,8 +107,7 @@ export async function POST(request: NextRequest) {
     // route took whatever text came back and returned it regardless, which
     // is how a synthesis could quietly end mid-sentence. Now: if the model
     // reports stop_reason "max_tokens", resend with the partial output
-    // appended as an assistant turn (Claude continues that turn rather than
-    // starting over) and keep going until it finishes or we hit the safety
+    // as an assistant turn plus a user turn asking to continue, and keep going until it finishes or we hit the safety
     // cap below.
     const messages: Anthropic.MessageParam[] = [
       {
@@ -140,8 +139,15 @@ export async function POST(request: NextRequest) {
       stopReason = message.stop_reason;
       rounds += 1;
 
+      if (!chunk.trim()) break;
+
       if (stopReason === 'max_tokens' && rounds < MAX_CONTINUATIONS) {
-        messages.push({ role: 'assistant', content: result });
+        // Newer models reject a request that ends on an assistant turn, so hand
+        // back this round's text and ask for the rest in a new user turn.
+        messages.push(
+          { role: 'assistant', content: chunk },
+          { role: 'user', content: 'Your last response was cut off at the length limit. Continue exactly where it stopped, even if that is mid-word or mid-sentence. Do not repeat anything, apologize, or add any preamble.' },
+        );
       }
     } while (stopReason === 'max_tokens' && rounds < MAX_CONTINUATIONS);
 

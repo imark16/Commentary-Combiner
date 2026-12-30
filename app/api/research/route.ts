@@ -1,5 +1,6 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { NextRequest } from 'next/server';
+import { passcodeOk, saveLatestReport } from '../../../lib/reports';
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -20,9 +21,12 @@ export async function OPTIONS() {
   return new Response(null, { status: 204, headers: CORS });
 }
 
+// Long reports take minutes; 300s is the Vercel Hobby limit.
+export const maxDuration = 300;
+
 export async function POST(request: NextRequest) {
   try {
-    const { systemPrompt, userPrompt, maxTokens, apiKey } = await request.json();
+    const { systemPrompt, userPrompt, maxTokens, apiKey, title, passcode } = await request.json();
 
     if (!userPrompt?.trim()) {
       return new Response('No prompt provided.', { status: 400, headers: CORS });
@@ -44,8 +48,8 @@ export async function POST(request: NextRequest) {
     // mid-sentence.
     //
     // Fix: if we see stop_reason === "max_tokens", resend the conversation
-    // with the partial output appended as an assistant turn (Claude will
-    // continue completing that turn rather than starting over) and keep
+    // with the partial output as an assistant turn followed by a user turn
+    // asking it to continue where it stopped, and keep
     // doing this until the model finishes on its own or we hit the safety
     // cap below.
     //
@@ -80,8 +84,15 @@ export async function POST(request: NextRequest) {
       stopReason = message.stop_reason;
       rounds += 1;
 
+      if (!chunk.trim()) break;
+
       if (stopReason === 'max_tokens' && rounds < MAX_CONTINUATIONS) {
-        messages.push({ role: 'assistant', content: fullText });
+        // Newer models reject a request that ends on an assistant turn, so hand
+        // back this round's text and ask for the rest in a new user turn.
+        messages.push(
+          { role: 'assistant', content: chunk },
+          { role: 'user', content: 'Your last response was cut off at the length limit. Continue exactly where it stopped, even if that is mid-word or mid-sentence. Do not repeat anything, apologize, or add any preamble.' },
+        );
       }
     } while (stopReason === 'max_tokens' && rounds < MAX_CONTINUATIONS);
 
@@ -91,7 +102,22 @@ export async function POST(request: NextRequest) {
     // report that quietly stops mid-thought.
     const truncated = stopReason === 'max_tokens';
 
-    return new Response(JSON.stringify({ text: fullText, truncated }), {
+    // Save here, not in the browser, so the report is kept even if the phone
+    // locks before the response arrives.
+    let saved: boolean | undefined;
+    if (passcode) {
+      saved = false;
+      if (passcodeOk(passcode) && fullText.trim()) {
+        try {
+          await saveLatestReport(title || 'Sermon Research', fullText);
+          saved = true;
+        } catch (err) {
+          console.error('Save report error:', err);
+        }
+      }
+    }
+
+    return new Response(JSON.stringify({ text: fullText, truncated, saved }), {
       headers: { ...CORS, 'Content-Type': 'application/json' },
     });
   } catch (err) {

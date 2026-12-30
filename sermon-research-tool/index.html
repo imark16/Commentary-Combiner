@@ -304,6 +304,7 @@
       font-weight: 600;
       display: none;
     }
+    #reports-passcode, #reports-address { font: inherit; font-size: 16px; padding: 0.55rem 0.75rem; border: 1px solid #d1d5db; border-radius: 8px; }
   </style>
 </head>
 <body>
@@ -454,6 +455,14 @@
       <button class="btn-primary" id="generate-btn" onclick="handleGenerate()">Generate Research Report</button>
       <button class="btn-secondary" onclick="handleClear()">Clear</button>
     </div>
+
+    <!-- Phone ↔ Mac: phone reports are saved online and reopened here -->
+    <div style="margin-top:1.5rem; display:flex; flex-wrap:wrap; gap:0.5rem; align-items:center;">
+      <input type="password" id="reports-passcode" placeholder="Reports passcode" autocomplete="off" onchange="saveReportSettings()" />
+      <input type="url" id="reports-address" placeholder="Phone copy web address" onchange="saveReportSettings()" style="display:none; flex:1; min-width:16rem;" />
+      <button class="btn-secondary" id="open-latest-btn" onclick="openLatestReport()" style="display:none;">Open latest phone report</button>
+      <span id="reports-note" style="font-size:0.85rem;"></span>
+    </div>
   </div>
 
   <!-- Results -->
@@ -506,6 +515,55 @@
       return '<p>' + t + '</p>';
     }).join('\n');
     return html;
+  }
+
+  // Opened as a file (Mac) we use the local server; on the web (phone), this site.
+  const ON_MAC_FILE = location.protocol === 'file:';
+  const API_BASE = ON_MAC_FILE ? 'http://localhost:3131' : '';
+
+  // ── Saved phone reports ───────────────────────────────────────────────────
+  (function initReportSettings() {
+    document.getElementById('reports-passcode').value = localStorage.getItem('reports_passcode') || '';
+    document.getElementById('reports-address').value = localStorage.getItem('reports_address') || '';
+    if (ON_MAC_FILE) {
+      document.getElementById('reports-address').style.display = '';
+      document.getElementById('open-latest-btn').style.display = '';
+    }
+  })();
+
+  function saveReportSettings() {
+    localStorage.setItem('reports_passcode', document.getElementById('reports-passcode').value.trim());
+    localStorage.setItem('reports_address', document.getElementById('reports-address').value.trim());
+  }
+
+  function showReportsNote(msg) { document.getElementById('reports-note').textContent = msg; }
+
+  async function openLatestReport() {
+    saveReportSettings();
+    const passcode = localStorage.getItem('reports_passcode');
+    let address = localStorage.getItem('reports_address');
+    if (!passcode || !address) { showReportsNote('Enter the passcode and the phone copy web address first.'); return; }
+    if (!/^https?:\/\//i.test(address)) address = 'https://' + address;
+
+    showReportsNote('Opening…');
+    try {
+      const res = await fetch(new URL(address).origin + '/api/reports', { headers: { 'x-reports-passcode': passcode } });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Could not open the report.');
+
+      currentReport = data.report;
+      currentTitle = data.title;
+      document.getElementById('bible-passage').value = data.title;
+      document.getElementById('cc-passage').value = data.title;
+      document.getElementById('results-section').style.display = 'block';
+      document.getElementById('loading-row').style.display = 'none';
+      document.getElementById('report-output').innerHTML = renderMarkdown(currentReport);
+      updateWordCount();
+      document.getElementById('results-actions').style.display = 'flex';
+      showReportsNote('Loaded “' + data.title + '”, saved ' + new Date(data.createdAt).toLocaleString() + '.');
+    } catch (err) {
+      showReportsNote(err.message || 'Could not reach the phone copy.');
+    }
   }
 
   // ── API Key ───────────────────────────────────────────────────────────────
@@ -674,7 +732,7 @@ Begin the report with a brief introductory overview paragraph that orients the p
     abortController = new AbortController();
 
     try {
-      const response = await fetch('http://localhost:3131/api/research', {
+      const response = await fetch(API_BASE + '/api/research', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -682,6 +740,8 @@ Begin the report with a brief introductory overview paragraph that orients the p
           userPrompt,
           maxTokens: 32000,
           apiKey,
+          title: currentTitle,
+          passcode: ON_MAC_FILE ? undefined : document.getElementById('reports-passcode').value.trim() || undefined,
         }),
         signal: abortController.signal,
       });
@@ -702,6 +762,9 @@ Begin the report with a brief introductory overview paragraph that orients the p
       document.getElementById('report-output').innerHTML = renderMarkdown(currentReport);
       updateWordCount();
       document.getElementById('results-actions').style.display = 'flex';
+      if (data2.saved !== undefined) {
+        showReportsNote(data2.saved ? '✓ Saved for your Mac' : 'Not saved for your Mac. Check the passcode.');
+      }
 
       if (data2.truncated) {
         showError('Warning: this report may still be cut off. Generation hit its length limit even after automatically continuing. Try narrowing the request (fewer "needs" sections, or a shorter passage) and regenerate.');
@@ -768,7 +831,7 @@ Begin the report with a brief introductory overview paragraph that orients the p
     try {
       const fd = new FormData();
       fd.append('file', file);
-      const res = await fetch('http://localhost:3131/api/import-file', { method: 'POST', body: fd });
+      const res = await fetch(API_BASE + '/api/import-file', { method: 'POST', body: fd });
       const d = await res.json();
       if (!res.ok || d.error) throw new Error(d.error || 'Import failed.');
 
@@ -804,7 +867,7 @@ Begin the report with a brief introductory overview paragraph that orients the p
     btn.disabled = true;
 
     try {
-      const res = await fetch('http://localhost:3131/api/receive-sermon-research', {
+      const res = await fetch(API_BASE + '/api/receive-sermon-research', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ passage, sessionNumber, content: currentReport }),

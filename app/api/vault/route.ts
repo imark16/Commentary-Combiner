@@ -209,8 +209,15 @@ export async function POST(request: NextRequest) {
       stopReason = message.stop_reason;
       rounds += 1;
 
+      if (!chunk.trim()) break;
+
       if (stopReason === 'max_tokens' && rounds < MAX_CONTINUATIONS) {
-        askMessages.push({ role: 'assistant', content: answer });
+        // Newer models reject a request that ends on an assistant turn, so hand
+        // back this round's text and ask for the rest in a new user turn.
+        askMessages.push(
+          { role: 'assistant', content: chunk },
+          { role: 'user', content: 'Your last response was cut off at the length limit. Continue exactly where it stopped, even if that is mid-word or mid-sentence. Do not repeat anything, apologize, or add any preamble.' },
+        );
       }
     } while (stopReason === 'max_tokens' && rounds < MAX_CONTINUATIONS);
 
