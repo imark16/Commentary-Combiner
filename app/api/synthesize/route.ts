@@ -3,6 +3,7 @@ import { NextRequest } from 'next/server';
 import { loadSelectedFiles } from '../resources/route';
 import { loadVaultNotes } from '../vault/route';
 import { loadPreceptPages } from '../preceptaustin/route';
+import { mayUseServerKey } from '../../../lib/reports';
 
 const client = new Anthropic();
 
@@ -61,6 +62,9 @@ Format your response with clear markdown headings (##, ###), use bold for key te
 
 export async function POST(request: NextRequest) {
   try {
+  if (!mayUseServerKey(request.headers.get('x-reports-passcode'))) {
+    return Response.json({ error: 'Enter your passcode, then try again.' }, { status: 401 });
+  }
     const { text, depth, selectedFilePaths = [], selectedVaultPaths = [], selectedPreceptPages = [] } = await request.json();
 
     if (!text?.trim()) {

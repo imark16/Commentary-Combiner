@@ -2,6 +2,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import fs from 'fs';
 import path from 'path';
 import { NextRequest } from 'next/server';
+import { mayUseServerKey } from '../../../lib/reports';
 
 export interface VaultNote {
   filePath: string;
@@ -143,6 +144,9 @@ export async function GET() {
 }
 
 export async function POST(request: NextRequest) {
+  if (!mayUseServerKey(request.headers.get('x-reports-passcode'))) {
+    return Response.json({ error: 'Enter your passcode, then try again.' }, { status: 401 });
+  }
   const body = await request.json();
   const client = new Anthropic();
 

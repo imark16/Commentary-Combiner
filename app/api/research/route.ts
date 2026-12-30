@@ -1,6 +1,6 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { NextRequest } from 'next/server';
-import { passcodeOk, saveLatestReport } from '../../../lib/reports';
+import { mayUseServerKey, passcodeOk, saveLatestReport } from '../../../lib/reports';
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -30,6 +30,14 @@ export async function POST(request: NextRequest) {
 
     if (!userPrompt?.trim()) {
       return new Response('No prompt provided.', { status: 400, headers: CORS });
+    }
+
+    // A caller with their own key pays for it; otherwise require the passcode.
+    if (!apiKey && !mayUseServerKey(passcode)) {
+      return new Response(JSON.stringify({ error: 'Enter your API key or passcode.' }), {
+        status: 401,
+        headers: { ...CORS, 'Content-Type': 'application/json' },
+      });
     }
 
     const client = apiKey

@@ -104,6 +104,15 @@ export default function Home() {
   const [preceptFilter, setPreceptFilter]     = useState('');
   const [selectedPrecept, setSelectedPrecept] = useState<PreceptPageInfo[]>([]);
 
+  // ── Passcode (hosted copy only; shared with the Sermon Research Tool) ──
+  const [passcode, setPasscode]   = useState('');
+  const [isHosted, setIsHosted]   = useState(false);
+  useEffect(() => {
+    setIsHosted(window.location.hostname !== 'localhost');
+    setPasscode(localStorage.getItem('reports_passcode') ?? '');
+  }, []);
+  const passcodeHeader = () => ({ 'x-reports-passcode': localStorage.getItem('reports_passcode') ?? '' });
+
   // ── Mount: load resource list + index status + vault status + precept books ──
   useEffect(() => {
     fetch('/api/resources').then(r => r.json()).then(({ folder, files }) => {
@@ -223,7 +232,7 @@ export default function Home() {
     if (!vaultAskQ.trim()) return;
     setVaultAnswering(true); setVaultAskErr(''); setVaultAnswer(''); setVaultAskNotes([]);
     try {
-      const res = await fetch('/api/vault', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'ask', question: vaultAskQ }) });
+      const res = await fetch('/api/vault', { method: 'POST', headers: { 'Content-Type': 'application/json', ...passcodeHeader() }, body: JSON.stringify({ action: 'ask', question: vaultAskQ }) });
       const d = await res.json();
       if (d.error) setVaultAskErr(d.error);
       else {
@@ -267,10 +276,11 @@ export default function Home() {
     try {
       const res = await fetch('/api/synthesize', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...passcodeHeader() },
         body: JSON.stringify({ text, depth, selectedFilePaths: Array.from(selectedPaths), selectedVaultPaths: Array.from(selectedVaultPaths), selectedPreceptPages: selectedPrecept }),
         signal: abortRef.current.signal,
       });
+      if (res.status === 401) throw new Error('Enter your passcode in the box above your commentary, then try again.');
       if (!res.ok) throw new Error(await res.text() || 'Request failed.');
       const { result, truncated, resourcesUsed: ru, vaultNotesUsed: vu, preceptPagesUsed: pu } = await res.json();
       setSynthesis(result); setResourcesUsed(ru ?? []); setVaultNotesUsed(vu ?? []); setPreceptPagesUsed(pu ?? []);
@@ -702,6 +712,11 @@ export default function Home() {
                 className="w-full text-sm px-3 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#c0392b]/40 focus:border-[#c0392b]" />
             </div>
           </div>
+          {isHosted && (
+            <input type="password" value={passcode} placeholder="Passcode" autoComplete="off"
+              onChange={e => { setPasscode(e.target.value); localStorage.setItem('reports_passcode', e.target.value.trim()); }}
+              className="w-full text-base px-3 py-2 mb-2 border border-gray-200 rounded-lg" />
+          )}
           <div className="flex items-center gap-3 mb-2">
             <input ref={fileInputRef} type="file" accept=".md,.markdown,.txt,.docx" className="hidden"
               onChange={e => { const f = e.target.files?.[0]; if (f) handleImportFile(f); }} />

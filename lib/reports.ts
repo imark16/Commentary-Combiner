@@ -11,6 +11,12 @@ export function passcodeOk(passcode: unknown): boolean {
   return Boolean(expected) && passcode === expected;
 }
 
+// Guards routes that spend the server's API key. The Mac has no passcode set,
+// so it stays open there; the hosted copy requires it.
+export function mayUseServerKey(passcode: unknown): boolean {
+  return !process.env.REPORTS_PASSCODE || passcodeOk(passcode);
+}
+
 export async function saveLatestReport(title: string, report: string) {
   const data: SavedReport = { title, report, createdAt: new Date().toISOString() };
   await put(PATHNAME, JSON.stringify(data), {
